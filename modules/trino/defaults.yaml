@@ -1,0 +1,6 @@
+image: trinodb/trino:484
+memoryLimit: 2g
+ports:
+  http: 8080
+lakehouse:
+  enabled: false

@@ -1,0 +1,16 @@
+services:
+  trino:
+    image: {{ module.config.image }}
+    restart: unless-stopped
+    ports:
+      - "{{ project.bindAddress }}:{{ module.config.ports.http }}:8080"
+    volumes:
+      # Replaces the image's default catalogs with exactly the generated ones.
+      - ./configs/trino/catalog:/etc/trino/catalog:ro
+    mem_limit: {{ module.config.memoryLimit }}
+    healthcheck:
+      test: ["CMD", "/usr/lib/trino/bin/health-check"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 20s

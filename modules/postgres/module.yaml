@@ -1,0 +1,35 @@
+apiVersion: pipecrate.io/v1alpha1
+kind: Module
+metadata:
+  id: postgres
+  displayName: PostgreSQL
+  category: infrastructure
+  description: Shared metadata database for platform services (catalog, orchestrator).
+  version: "18.6"
+spec:
+  runtimeKind: service
+  maturity: stable
+  targets: [compose]
+  modes: [selfHosted]
+  # Added automatically when a selected module needs metadata.db and no provider is enabled.
+  implicitProvider: true
+  provides:
+    - capability: metadata.db
+  compose:
+    template: compose/compose.yaml.j2
+    services: [postgres]
+    primaryService: postgres
+  configuration:
+    schema: config.schema.json
+    defaults: defaults.yaml
+  secrets:
+    - name: POSTGRES_ADMIN_PASSWORD
+      description: Password of the PostgreSQL admin role (config.adminUser)
+      generate: true
+  ports:
+    - name: postgres
+      config: config.ports.postgres
+      description: PostgreSQL wire protocol (psql, DBeaver, application drivers)
+  resources:
+    memoryMb: 256
+  docs: docs/README.md

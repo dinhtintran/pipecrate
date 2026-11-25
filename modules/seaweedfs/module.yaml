@@ -1,0 +1,36 @@
+apiVersion: pipecrate.io/v1alpha1
+kind: Module
+metadata:
+  id: seaweedfs
+  displayName: SeaweedFS
+  category: storage
+  description: S3-compatible object storage (Apache-2.0) with buckets created for you.
+  version: "4.52"
+spec:
+  runtimeKind: service
+  maturity: stable
+  targets: [compose]
+  modes: [selfHosted]
+  provides:
+    - capability: object.storage
+  compose:
+    template: compose/compose.yaml.j2
+    services: [seaweedfs]
+    primaryService: seaweedfs
+  configuration:
+    schema: config.schema.json
+    defaults: defaults.yaml
+  secrets:
+    - name: SEAWEEDFS_S3_ACCESS_KEY
+      description: S3 access key for the SeaweedFS admin identity
+      generate: true
+    - name: SEAWEEDFS_S3_SECRET_KEY
+      description: S3 secret key for the SeaweedFS admin identity
+      generate: true
+  ports:
+    - name: s3
+      config: config.ports.s3
+      description: S3 API endpoint (signed requests only)
+  resources:
+    memoryMb: 512
+  docs: docs/README.md

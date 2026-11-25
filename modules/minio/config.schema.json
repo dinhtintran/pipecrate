@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["image", "ports"],
+  "properties": {
+    "image": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[^\\s:]+(:[^\\s]+)?$",
+      "not": {"pattern": ":latest$"},
+      "description": "MinIO no longer publishes official images. Set modules.minio.config.image to an image you build from source or trust, pinned to a release tag or digest (not :latest). It must include the `mc` client for the health check."
+    },
+    "ports": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["api", "console"],
+      "properties": {
+        "api": {"type": "integer", "minimum": 1024, "maximum": 65535},
+        "console": {"type": "integer", "minimum": 1024, "maximum": 65535}
+      }
+    }
+  }
+}

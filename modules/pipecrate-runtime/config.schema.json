@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "ports",
+    "adminUser",
+    "sessionHours",
+    "secureCookies",
+    "maxParallelRuns"
+  ],
+  "properties": {
+    "ports": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "app"
+      ],
+      "properties": {
+        "app": {
+          "type": "integer",
+          "minimum": 1024,
+          "maximum": 65535,
+          "title": "Web app port",
+          "description": "Host port of the web app"
+        }
+      }
+    },
+    "adminUser": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_.-]{1,31}$",
+      "title": "Admin username",
+      "description": "First admin account, created on first start"
+    },
+    "sessionHours": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 720,
+      "title": "Sign-in duration (hours)"
+    },
+    "secureCookies": {
+      "type": "boolean",
+      "title": "HTTPS only cookies",
+      "description": "Enable when the app is served over HTTPS"
+    },
+    "maxParallelRuns": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 16,
+      "title": "Parallel runs",
+      "description": "Connection runs that may execute at the same time"
+    }
+  }
+}

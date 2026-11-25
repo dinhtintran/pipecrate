@@ -1,0 +1,240 @@
+import { type FormEvent, useEffect, useState } from "react";
+import {
+  ApiError, type Catalog, type Config, type Connector, connectorApi, type ConnectorKind,
+  type FormField, message, type TestOutcome,
+} from "../../api";
+import { go, TestReport, TestStatus, TypeMark } from "../../components";
+import { KINDS } from "./kinds";
+
+type Busy = "" | "testing" | "saving" | "deleting";
+// Fields a platform destination still asks for; the platform supplies everything else.
+const PLATFORM_FIELDS = new Set(["database", "schema"]);
+
+function initialValues(fields: FormField[], config?: Config): Record<string, string> {
+  const values: Record<string, string> = {};
+  for (const f of fields) {
+    if (f.secret) continue;
+    const v = config?.[f.name] ?? f.default;
+    values[f.name] = v === null || v === undefined ? "" : String(v);
+  }
+  return values;
+}
+
+export function ConnectorEditor({ of, type, id }: {
+  of: ConnectorKind; type?: string; id?: number;
+}) {
+  const meta = KINDS[of];
+  const conn = connectorApi(of);
+  const [catalog, setCatalog] = useState<Catalog | null>(null);
+  const [existing, setExisting] = useState<Connector | null>(null);
+  const [name, setName] = useState("");
+  const [values, setValues] = useState<Record<string, string>>({});
+  const [secret, setSecret] = useState<Record<string, string>>({});
+  const [platform, setPlatform] = useState(false);
+  const [busy, setBusy] = useState<Busy>("");
+  const [error, setError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [outcome, setOutcome] = useState<TestOutcome | null>(null);
+  const [notice, setNotice] = useState("");
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  useEffect(() => {
+    Promise.all([conn.types(), id ? conn.get(id) : Promise.resolve(null)])
+      .then(([c, d]) => {
+        setCatalog(c);
+        const kind = c.types.find((t) => t.id === (d?.type ?? type));
+        if (!kind) return;
+        setValues(initialValues(kind.fields, d?.config));
+        if (d) {
+          setExisting(d);
+          setName(d.name);
+          setPlatform(d.config.platform === true);
+        } else if (of === "destinations" && c.platform && kind.id === "postgres") {
+          setPlatform(true);
+          setName("Platform warehouse");
+          setValues((v) => ({ ...v, database: c.platform!.databases[0] }));
+        }
+      })
+      .catch((e) => setError(message(e)));
+  }, [of, type, id]);
+
+  const kind = catalog?.types.find((t) => t.id === (existing?.type ?? type));
+  if (catalog && !kind?.available) {
+    return <div className="page"><div className="banner error">This {meta.singular} type is
+      not available.</div></div>;
+  }
+  if (!catalog || !kind) {
+    return <div className="page">{error ? <div className="banner error">{error}</div>
+      : <p className="muted">Loading…</p>}</div>;
+  }
+
+  const offerPlatform = of === "destinations" && !!catalog.platform && kind.id === "postgres";
+  const visible = kind.fields.filter((f) => !platform || PLATFORM_FIELDS.has(f.name));
+
+  function config(): Config {
+    const out: Config = platform ? { platform: true } : {};
+    for (const f of visible) {
+      if (f.secret) continue;
+      const raw = (values[f.name] ?? "").trim();
+      out[f.name] = raw === "" ? null : f.kind === "number" ? Number(raw) : raw;
+    }
+    return out;
+  }
+  const secretBody = () => (platform ? null : secret);
+
+  async function run(kindOfWork: Busy, work: () => Promise<void>) {
+    setBusy(kindOfWork);
+    setError("");
+    setNotice("");
+    setFieldErrors({});
+    try {
+      await work();
+    } catch (e) {
+      setError(message(e));
+      if (e instanceof ApiError) setFieldErrors(e.fields);
+    } finally {
+      setBusy("");
+    }
+  }
+
+  const test = () => run("testing", async () => {
+    setOutcome(await conn.testInput({ type: kind.id, config: config(),
+                                                secret: secretBody(), id: existing?.id }));
+  });
+
+  const save = (event: FormEvent) => {
+    event.preventDefault();
+    run("saving", async () => {
+      const body = { name, type: kind.id, config: config(), secret: secretBody() };
+      const saved = existing ? await conn.update(existing.id, body) : await conn.create(body);
+      setOutcome(saved.test ?? null);
+      setSecret({});
+      if (saved.test?.ok) {
+        go(`#/${of}`);
+      } else {
+        setExisting(saved);
+        setNotice("Saved, but the connection test failed. Fix the settings or test again later.");
+        // Point the URL at the saved destination without remounting (keeps this report).
+        if (!existing) window.history.replaceState(null, "", `#/${of}/${saved.id}`);
+      }
+    });
+  };
+
+  const remove = () => run("deleting", async () => {
+    await conn.remove(existing!.id);
+    go(`#/${of}`);
+  });
+
+  const fieldError = (n: string) => fieldErrors[n] &&
+    <span className="field-error" role="alert">{fieldErrors[n]}</span>;
+
+  return (
+    <div className="page narrow">
+      <header className="page-head">
+        <a href={`#/${of}`} className="back">← {meta.title}</a>
+        <div className="row">
+          <TypeMark type={kind.id} />
+          <h1>{existing ? existing.name : `Add ${kind.title}`}</h1>
+          {existing && <TestStatus last={existing.lastTest} />}
+        </div>
+        <p className="muted">{existing ? existing.target : kind.description}</p>
+      </header>
+
+      <form className="card form" onSubmit={save} noValidate>
+        {error && <div className="banner error" role="alert">{error}</div>}
+        {notice && <div className="banner warn" role="status">{notice}</div>}
+
+        {offerPlatform && (
+          <fieldset className="choice">
+            <legend>Which PostgreSQL?</legend>
+            <label className={`choice-opt ${platform ? "on" : ""}`}>
+              <input type="radio" name="where" checked={platform}
+                     onChange={() => setPlatform(true)} />
+              <span><strong>This platform's PostgreSQL</strong>
+                <span className="muted small block">Already running here. No password needed.</span>
+              </span>
+            </label>
+            <label className={`choice-opt ${!platform ? "on" : ""}`}>
+              <input type="radio" name="where" checked={!platform}
+                     onChange={() => setPlatform(false)} />
+              <span><strong>Another server</strong>
+                <span className="muted small block">Any PostgreSQL you can reach from here.</span>
+              </span>
+            </label>
+          </fieldset>
+        )}
+
+        <label>
+          <span>Name</span>
+          <input value={name} required maxLength={64} placeholder="Main warehouse"
+                 onChange={(e) => setName(e.target.value)} />
+          {fieldError("name")}
+        </label>
+
+        <div className="fields">
+          {visible.map((f) => {
+            const value = f.secret ? secret[f.name] ?? "" : values[f.name] ?? "";
+            const set = (v: string) => f.secret ? setSecret((s) => ({ ...s, [f.name]: v }))
+              : setValues((s) => ({ ...s, [f.name]: v }));
+            const platformDb = platform && f.name === "database";
+            return (
+              <label key={f.name} className={f.kind === "number" ? "narrow-field" : ""}>
+                <span>{f.label}{!f.required && f.default === null && !platformDb
+                  && <span className="muted"> (optional)</span>}</span>
+                {platformDb ? (
+                  <select value={value} onChange={(e) => set(e.target.value)}>
+                    {catalog.platform!.databases.map((db) => <option key={db}>{db}</option>)}
+                  </select>
+                ) : f.kind === "select" ? (
+                  <select value={value} onChange={(e) => set(e.target.value)}>
+                    {f.options.map((o) => <option key={o}>{o}</option>)}
+                  </select>
+                ) : (
+                  <input value={value} placeholder={f.secret && existing?.hasSecret
+                           ? "Saved; leave blank to keep" : f.placeholder}
+                         type={f.kind === "password" ? "password" : f.kind === "number" ? "number" : "text"}
+                         autoComplete={f.secret ? "new-password" : "off"}
+                         onChange={(e) => set(e.target.value)} />
+                )}
+                {f.help && <span className="muted small">{f.help}</span>}
+                {fieldError(f.name)}
+              </label>
+            );
+          })}
+        </div>
+
+        {outcome && <TestReport outcome={outcome} />}
+
+        <div className="row between">
+          <button type="button" disabled={busy !== ""} onClick={test}>
+            {busy === "testing" ? "Testing…" : "Test connection"}
+          </button>
+          <button className="primary" disabled={busy !== "" || !name.trim()}>
+            {busy === "saving" ? "Saving and testing…" : existing ? "Save changes" : `Create ${meta.singular}`}
+          </button>
+        </div>
+      </form>
+
+      {existing && (
+        <section className="card danger-zone">
+          <div className="row between">
+            <div>
+              <h3>Delete {meta.singular}</h3>
+              <p className="muted small">{meta.deleteNote}</p>
+            </div>
+            {!confirmDelete ? (
+              <button className="danger" onClick={() => setConfirmDelete(true)}>Delete…</button>
+            ) : (
+              <div className="row">
+                <button onClick={() => setConfirmDelete(false)}>Cancel</button>
+                <button className="danger solid" disabled={busy !== ""} onClick={remove}>
+                  {busy === "deleting" ? "Deleting…" : "Delete permanently"}
+                </button>
+              </div>
+            )}
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,290 @@
+# Decision log
+
+Short ADRs. Status values: **Accepted** (implemented), **Proposed** (direction, not built),
+**Open** (needs a decision). Date format: YYYY-MM-DD.
+
+## D-001: Single Python package, data directories at the repo root (Accepted, 2026-11-17)
+
+The context doc proposes `packages/core`, `cli/`, `apps/api`. We use one installable
+package, `src/pipecrate/`, with `models/`, `adapters/`, `cli.py` and later `api/`.
+`modules/` and `templates/` stay at the repo root as data. One package keeps the CLI and
+the API on the same core without inter-package versioning. The boundary is enforced by
+`ProjectService`, not by package splits. `apps/web/` (React) will be the only separate
+app. The factory root can be overridden with `PIPECRATE_HOME` and `PIPECRATE_MODULES_DIR`.
+
+## D-002: `pipecrate.yaml` shape (Accepted)
+
+- Module keys are module IDs (kebab-case, e.g. `iceberg-catalog`), not camelCase.
+- Per-module settings live under `modules.<id>.config` and are validated against that
+  module's JSON Schema. Unknown keys are errors.
+- Credentials are forbidden. Keys that look like secrets with string values are
+  rejected. Secrets go to `.env`, documented by a generated `.env.example`.
+- `deployment.bindAddress` defaults to `127.0.0.1`. Every published port binds to it.
+- Requested state (spec), resolved and generated state (lock), and observed state
+  (`status`) are kept separate.
+
+## D-003: Typed conditions instead of expressions (Accepted)
+
+`requiredWhen: "config.catalog.type == 'iceberg'"` from the context doc is replaced by
+`when: {path: <mode|config.x.y>, equals: v}` or `in: [...]`. No `eval` and no expression
+language. If richer logic is ever needed, add operators to `Condition`.
+
+## D-004: Capability resolution with explicit implicit-providers (Accepted)
+
+Only modules flagged `implicitProvider: true` may be auto-added, and only when they are
+the sole such provider. Everything else must be selected by the user. This keeps "no
+hidden heavyweight services" enforceable: a batch-only project cannot gain Kafka unless
+a selected module truly needs a capability that only Kafka provides and Kafka opts in.
+
+## D-005: File ownership through lock hashes (Accepted)
+
+`managed` versus `seed` ownership, and SHA-256 hashes in `pipecrate.lock.yaml`, detect
+hand edits. Hand-edited managed files are reported as conflicts and never overwritten
+without `--force`. The lock has no timestamps, so regeneration is byte-stable.
+
+## D-006: One merged Compose file plus optional override (Accepted)
+
+Module fragments are merged into `deploy/compose/compose.yaml`. That is one file to read
+and one `-f` for raw Compose users. We chose this over Compose `include:`, whose
+per-file project-directory semantics are easy to get wrong. Each service carries the
+label `io.pipecrate.module`. The module's declared `compose.services` must match what
+its template renders. Consumers get `depends_on` (`service_healthy` when the provider has
+a health check) from resolution edges.
+
+## D-007: Runtime operates on generated state (Accepted)
+
+`ComposeAdapter` reads the lock, so `up` starts exactly what was generated, even if
+`pipecrate.yaml` has unapplied edits. `deploy <module>` runs `up --detach --wait
+<services>`. Compose starts missing dependencies and leaves unchanged services alone.
+`down` never removes volumes unless `--volumes` is given and confirmed.
+
+## D-008: MinIO image source (Resolved 2026-11-17: option 3)
+
+Checked on 2026-11-17: the official `minio/minio` and `minio/mc` images are no longer
+available on Docker Hub or Quay. Only third-party rebuilds (e.g. `pgsty/minio`) publish
+current tags. Until this is decided, the `minio` module is `experimental` with **no
+default image**, and validation fails with an actionable hint. Options:
+
+1. Default to a reviewed third-party build, pinned by digest (supply-chain trust decision).
+2. Ship a `Dockerfile` that builds MinIO from a pinned source release (slow first build).
+3. Keep the user-supplied image, and add an alternative `object.storage` provider (for
+   example SeaweedFS or Garage) as the runnable default. The capability model already
+   supports swapping providers.
+
+**Decision:** option 3. `seaweedfs` (Apache-2.0, official images published weekly) is the
+stable `object.storage` provider, pinned to `4.52` and runtime-verified. `minio` stays
+`experimental` for users who bring their own image. If both are enabled, a consumer of
+`object.storage` gets an `ambiguous_provider` error, so the choice is always explicit.
+
+SeaweedFS design notes: one all-in-one container (`weed server -s3`). Credentials are
+written from env to a container-private file at start, so they never reach generated
+files. Buckets are created inside the container before it reports healthy, so
+`up --wait` only returns once they exist. A separate init container was rejected:
+`--wait` treats a still-running one-shot container as ready.
+
+## D-009: Trino lakehouse catalog deferred (Accepted)
+
+`trino` ships with only the `tpch` catalog (used for smoke tests, verified by integration
+test). `config.lakehouse.enabled: true` declares dependencies on `iceberg.catalog` and
+`object.storage`. With no catalog module yet, validation reports `no_provider` instead of
+generating a fake config.
+
+## D-010: Exit codes (Accepted)
+
+`0` ok, `1` generic error, `2` validation, `3` unsupported module/target/mode, `4`
+missing dependency, `5` runtime failure, `6` cancelled by user.
+
+## D-011: Proposed stack confirmed for the factory (Accepted for core, Proposed for UI)
+
+Python 3.11+, Pydantic v2, Typer, Jinja2 (sandboxed), JSON Schema, PyYAML, uv. FastAPI
+and React + Vite remain the plan for Phase 1 UI/API.
+
+## D-012: Local UI/API shape (Accepted, 2026-11-17)
+
+- The FastAPI app lives in the main package (`pipecrate.api`) and serves the built React
+  app from `apps/web/dist`. One process, one port (8090, which avoids Trino's 8080).
+- ~~Projects live in a single workspace directory.~~ Superseded by D-013.
+- CSRF and rebinding defence: local-Host check plus a required custom header. No auth,
+  because the server is loopback-only and single-user.
+- The UI saves the whole spec (`PUT /spec`). Invalid drafts are allowed and reported;
+  unknown modules are refused. Config is stored as a diff from module defaults so
+  `pipecrate.yaml` stays small. Trade-off: YAML comments are lost on save.
+- Long operations (`up --wait`) are synchronous requests for now. Add background jobs
+  and streaming only if real usage needs them.
+
+## D-013: User-chosen project folders and a project registry (Accepted, 2026-11-17)
+
+Users choose the working folder of each project. PipeCrate generates the project into
+that folder and remembers it in `~/.pipecrate/projects.yaml` (`id -> path`), so the UI
+and CLI (`open`, `projects`, `forget`) can manage it. The registry only holds references:
+forgetting a project never deletes files.
+
+- Allowed locations: inside `PIPECRATE_ALLOWED_ROOTS` (default: home), strictly below
+  the root, resolved through symlinks, with no hidden components. This bounds what the
+  local API can write.
+- The browser cannot reveal absolute paths, so the UI browses folders through
+  `/api/folders/browse` (folders only, no hidden entries, max 500 entries).
+- A non-empty folder needs `adoptExisting: true`. The planner already turns clashing
+  files into conflicts, so nothing existing is overwritten.
+- Project IDs are unique across registered folders, because the ID is also the Compose
+  project name.
+
+## D-014: Postgres as the implicit metadata database (Accepted, 2026-11-17)
+
+`postgres` (`postgres:18.6-alpine`) provides `metadata.db` and is an `implicitProvider`, so
+modules that need a metadata database get one without the user selecting it.
+
+- One database per consumer, named after the consumer's module id (dashes become
+  underscores). The compose template derives the list from resolution edges, so consumer
+  modules declare nothing extra. `config.databases` adds more.
+- Databases are created on every start (same pattern as SeaweedFS buckets): the health
+  check passes only after they exist, and nothing is ever dropped.
+- One admin role (`adminUser`, password `POSTGRES_ADMIN_PASSWORD` in `.env`) for now.
+  Per-service least-privilege roles come with access control. Connections over the
+  compose network need the password; loopback inside the container is trusted (image
+  default).
+
+## D-015: Self-hosted, single-tenant product first (Accepted, 2026-11-23)
+
+PipeCrate ships as software that each business installs and runs itself. One
+installation serves one organization. A multi-tenant SaaS is out of scope for now.
+
+- The product is growing past the infrastructure generator. A second layer will let
+  non-technical users manage sources, destinations, connections, transformations and
+  alerts once the stack is running (Elton-style ELT).
+- Consequences:
+  - No tenant isolation or billing.
+  - Credentials stay on the customer's machine.
+  - Google and Meta sources use a customer-owned OAuth client or service account,
+    because there is no shared, verified OAuth app.
+- Keep data-model and API boundaries clean, so that adding tenants later is an
+  extension, not a rewrite.
+
+## D-016: The PipeCrate App ships as source inside its module (Accepted, 2026-11-24)
+
+The operations layer from D-015 is the `pipecrate-runtime` module: a second Python
+package (FastAPI, SQLAlchemy, Alembic) with its own React UI, in
+`modules/pipecrate-runtime/app/`. This extends D-001, which allowed a single package.
+
+- **Delivery:** a new manifest field, `assets`, copies files verbatim (no templating) into
+  the generated project (`deploy/runtime/`). Compose builds the image from them with
+  `pull_policy: build`.
+  - The generated project still runs with plain Docker Compose: no PipeCrate install, no
+    registry, no published image.
+  - Cost: the first `up` builds for a few minutes and needs network access to PyPI and
+    npm.
+  - Publishing a versioned image can replace this later without changing the module's
+    contract.
+- **Storage:** the `pipecrate_runtime` database in the implicit Postgres (D-014).
+  Migrations run on start.
+- **Auth:**
+  - The first admin is created from `PIPECRATE_ADMIN_PASSWORD`, once.
+  - Passwords are hashed with scrypt.
+  - Sessions are random tokens stored as SHA-256, sent in an HttpOnly, SameSite=Strict
+    cookie.
+  - Mutating requests need the `X-PipeCrate-Client` header (same CSRF defence as the
+    factory API).
+  - Failed sign-ins are throttled.
+- **Credentials:** encrypted with Fernet, using a key derived (HKDF) from
+  `PIPECRATE_SECRET_KEY`. Losing that secret means re-entering credentials.
+- **`.env`:** `up` (CLI and UI) and `scripts/init-env.sh` now append variables that new
+  modules add. Existing values are never changed.
+- **Wizard:** adds the app to every new project.
+
+## D-017: Destinations: typed, write-only secrets, test on save (Accepted, 2026-11-24)
+
+Each destination type is code in `pipecrate_runtime/destinations/`. A type declares:
+
+- its form fields, which the UI renders;
+- a Pydantic model, which rejects unknown keys and gives friendly messages per field;
+- a read-only connection test.
+
+The `destinations` table keeps the following:
+
+| Column | Holds |
+|---|---|
+| `config` | Non-secret settings |
+| `secret` | Credentials, encrypted (D-016) |
+| `last_test_*` | The last test's time, outcome and message |
+
+How it behaves:
+
+- Secrets are write-only. Views return `hasSecret`, never the value. A blank password on
+  update keeps the stored one.
+- Saving runs the test and records it, but never blocks on failure, because the server
+  may just be down.
+- Postgres can be the platform's own database (`platform: true`). Nothing is stored for
+  it; credentials come from the runtime's settings at use time.
+  - Only databases listed in the postgres module's `config.databases` are offered
+    (`RUNTIME_PLATFORM_DATABASES`). The runtime's own metadata database is not among them.
+  - Trade-off: it uses the admin role, until roles exist.
+
+## D-018: Data movement with dlt, one worker process per run (Accepted, 2026-11-24)
+
+**Engine:** `dlt` (1.x), using its `sql_database` source and `postgres` destination, runs
+inside the app image. There is no Airflow or separate scheduler service.
+
+**Runs:**
+
+- A thread in the web app (`runner.py`) claims queued runs atomically.
+- It starts `python -m pipecrate_runtime.worker <id>` for each one, up to
+  `maxParallelRuns`.
+- The worker records the outcome. The runner stores the log (secrets masked, last 512 KB)
+  and fails runs whose worker died silently.
+- On startup, runs still marked running are failed as interrupted.
+- One active run per connection.
+
+**Isolation:**
+
+- Each connection is the dlt pipeline `pipecrate_connection_<id>`, with an explicit dlt
+  schema of the same name.
+- Connections sharing a destination schema never collide, and a full reload
+  (`refresh="drop_sources"`) drops only that connection's tables.
+- dlt state (incremental cursors) lives in the destination and is restored into a
+  temporary working directory each run, so the app keeps no local state.
+
+**Sync modes (per table):**
+
+| Mode | dlt write disposition |
+|---|---|
+| `full` | replace |
+| `append` | append, plus incremental on a cursor |
+| `merge` | merge on the reflected primary key, plus incremental on a cursor |
+
+Discovery suggests a mode from the primary key and from cursor-like time columns.
+
+**Sources** share one SQLAlchemy engine definition for test, discovery and extraction.
+
+**Privacy:** dlt telemetry is disabled (`RUNTIME__DLTHUB_TELEMETRY=false`).
+
+**Known gaps:** no schedules, no cancel, no deletes propagation. These are M4 and later.
+
+## D-019: Only sources that need no provider approval (Accepted, 2026-11-25)
+
+PipeCrate is self-hosted (D-015), so every business would have to obtain any partner
+approval itself. Only sources a business can connect with its own account and credentials
+are offered.
+
+| | Sources |
+|---|---|
+| **Kept** | PostgreSQL, MySQL/MariaDB (done); SQL Server, MongoDB, Google Sheets, GA4 (service account in the customer's Google Cloud), Facebook Ads (own ad accounts through a Meta app in development mode), Haravan, KiotViet, Shopify (custom app token), HubSpot (private app token), generic REST API |
+| **Dropped** | Google Ads (Google-approved developer token), TikTok Ads (app review), Shopee and TikTok Shop (partner programmes) |
+
+- Facebook Ads is kept on the assumption that development-mode access to the business's
+  own ad accounts is enough, with lower rate limits. Confirm this before building it, or
+  drop it as well.
+- Destinations need no approval: BigQuery, ClickHouse, S3 and SQL Server stay planned.
+- The factory wizard and the app show the same list.
+
+## Open risks and questions
+
+| Topic | Status / next action |
+|---|---|
+| License | Not chosen. Needed before a public release. |
+| Iceberg catalog | Polaris is a candidate. Verify against Trino 484 and the chosen Spark and Iceberg versions before building the module. Alternatives: Nessie, JDBC catalog. |
+| Airbyte on Compose | Current Airbyte installs via `abctl` (kind-based), not plain Compose. Likely `external` mode first. Validate before building anything. |
+| Ingestion | Superseded by D-018 (dlt inside the app) and D-019 (which sources). |
+| dbt adapter | Needs a SQL target: `dbt-trino` or Spark-based. Decide together with the Spark runtime model. |
+| Airflow footprint | Pick a minimal executor. Metadata DB: the implicit Postgres provider (D-014). |
+| Resource pressure | The full reference stack is heavy. `resources.memoryMb` estimates exist; add a preflight check against Docker's memory limit. |
+| Conditional files | `spec.files` has no `when` yet. Needed once Trino generates an `iceberg` catalog file. |

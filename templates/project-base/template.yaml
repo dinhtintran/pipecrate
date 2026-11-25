@@ -1,0 +1,17 @@
+# Files every generated project receives. Module-specific files live in modules/<id>/.
+# ownership: managed = regenerated (hand edits are detected), seed = written once, user-owned.
+files:
+  - {template: README.md.j2, dest: README.md, ownership: seed}
+  - {template: gitignore.j2, dest: .gitignore, ownership: seed}
+  - {template: env.example.j2, dest: .env.example}
+  - {template: Makefile.j2, dest: Makefile}
+  - {template: docs/architecture.md.j2, dest: docs/architecture.md}
+  - {template: docs/operations.md.j2, dest: docs/operations.md}
+  - {template: scripts/lib.sh.j2, dest: scripts/lib.sh}
+  - {template: scripts/init-env.sh.j2, dest: scripts/init-env.sh, executable: true}
+  - {template: scripts/validate.sh.j2, dest: scripts/validate.sh, executable: true}
+  - {template: scripts/up.sh.j2, dest: scripts/up.sh, executable: true}
+  - {template: scripts/deploy-component.sh.j2, dest: scripts/deploy-component.sh, executable: true}
+  - {template: scripts/down.sh.j2, dest: scripts/down.sh, executable: true}
+  - {template: scripts/status.sh.j2, dest: scripts/status.sh, executable: true}
+  - {template: scripts/logs.sh.j2, dest: scripts/logs.sh, executable: true}

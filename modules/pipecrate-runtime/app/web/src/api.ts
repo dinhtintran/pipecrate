@@ -1,0 +1,209 @@
+export interface User {
+  username: string;
+  isAdmin: boolean;
+  passwordChangedAt: string;
+}
+
+export interface Health {
+  status: "ok" | "degraded";
+  version: string;
+  database: boolean;
+}
+
+export interface FormField {
+  name: string;
+  label: string;
+  kind: "text" | "number" | "password" | "select";
+  required: boolean;
+  default: string | number | null;
+  help: string;
+  placeholder: string;
+  options: string[];
+  secret: boolean;
+}
+
+export interface ConnectorType {
+  id: string;
+  title: string;
+  description: string;
+  available: boolean;
+  fields: FormField[];
+}
+export type DestinationType = ConnectorType;
+
+export interface Catalog {
+  types: ConnectorType[];
+  platform?: { databases: string[] } | null;
+}
+
+export interface Check {
+  id: string;
+  label: string;
+  ok: boolean;
+  detail: string;
+}
+
+export interface TestOutcome {
+  ok: boolean;
+  message: string;
+  checks: Check[];
+}
+
+export type Config = Record<string, string | number | boolean | null>;
+
+/** A saved source or destination. */
+export interface Connector {
+  id: number;
+  name: string;
+  type: string;
+  typeTitle: string;
+  config: Config;
+  target: string;
+  hasSecret: boolean;
+  createdAt: string;
+  updatedAt: string;
+  lastTest: { at: string; ok: boolean; message: string } | null;
+  test?: TestOutcome;
+}
+export type Destination = Connector;
+
+export interface ConnectorInput {
+  name: string;
+  type: string;
+  config: Config;
+  secret: Record<string, string> | null;
+}
+
+export interface Column { name: string; type: string; nullable: boolean }
+export interface DiscoveredTable {
+  name: string;
+  columns: Column[];
+  primaryKey: string[];
+  suggestedCursor: string | null;
+  suggestedMode: SyncMode;
+}
+export interface Discovery { schemas: string[]; schema: string; tables: DiscoveredTable[] }
+
+export type SyncMode = "full" | "append" | "merge";
+export interface TableSync { name: string; mode: SyncMode; cursor: string | null }
+export interface ConnectionConfig { schema: string; tablePrefix: string; tables: TableSync[] }
+
+export type RunStatus = "queued" | "running" | "succeeded" | "failed";
+export interface RunInfo {
+  id: number;
+  connectionId: number;
+  connectionName: string | null;
+  status: RunStatus;
+  trigger: string;
+  fullReload: boolean;
+  createdAt: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+  durationSeconds: number | null;
+  rowsLoaded: number | null;
+  tables: Record<string, number>;
+  error: string | null;
+  log?: string;
+}
+
+export interface ConnectionInfo {
+  id: number;
+  name: string;
+  config: ConnectionConfig;
+  source: { id: number; name: string; type: string };
+  destination: { id: number; name: string; type: string; schema: string | null };
+  createdAt: string;
+  updatedAt: string;
+  lastRun: RunInfo | null;
+}
+
+export interface ConnectionInput {
+  name: string;
+  sourceId: number;
+  destinationId: number;
+  config: ConnectionConfig;
+}
+
+export class ApiError extends Error {
+  constructor(public status: number, message: string,
+              public fields: Record<string, string> = {}) {
+    super(message);
+  }
+}
+
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const response = await fetch(path, {
+    method,
+    credentials: "same-origin",
+    headers: {
+      "X-PipeCrate-Client": "web",
+      ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (response.status === 204) return undefined as T;
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const detail = data.detail;
+    if (detail && typeof detail === "object" && !Array.isArray(detail)) {
+      throw new ApiError(response.status, detail.message ?? "Request failed.", detail.fields ?? {});
+    }
+    const text = typeof detail === "string" ? detail
+      : Array.isArray(detail) ? "Please check the form and try again."
+      : `Request failed (${response.status}).`;
+    throw new ApiError(response.status, text);
+  }
+  return data as T;
+}
+
+export const api = {
+  health: () => request<Health>("GET", "/api/health"),
+  me: () => request<User>("GET", "/api/auth/me"),
+  login: (username: string, password: string) =>
+    request<User>("POST", "/api/auth/login", { username, password }),
+  logout: () => request<void>("POST", "/api/auth/logout"),
+  changePassword: (current: string, next: string) =>
+    request<User>("POST", "/api/auth/password", { current, new: next }),
+
+  connectors: connectorApi,
+  discover: (sourceId: number, schema?: string) =>
+    request<Discovery>("GET", `/api/sources/${sourceId}/discover`
+      + (schema ? `?schema=${encodeURIComponent(schema)}` : "")),
+
+  connections: () => request<ConnectionInfo[]>("GET", "/api/connections"),
+  connection: (id: number) => request<ConnectionInfo>("GET", `/api/connections/${id}`),
+  createConnection: (body: ConnectionInput) =>
+    request<ConnectionInfo>("POST", "/api/connections", body),
+  updateConnection: (id: number, body: ConnectionInput) =>
+    request<ConnectionInfo>("PUT", `/api/connections/${id}`, body),
+  deleteConnection: (id: number) => request<void>("DELETE", `/api/connections/${id}`),
+  startRun: (connectionId: number, fullReload = false) =>
+    request<RunInfo>("POST", `/api/connections/${connectionId}/runs`, { fullReload }),
+  runs: (connectionId?: number, limit = 50) =>
+    request<RunInfo[]>("GET", `/api/runs?limit=${limit}`
+      + (connectionId ? `&connection=${connectionId}` : "")),
+  run: (id: number) => request<RunInfo>("GET", `/api/runs/${id}`),
+};
+
+export type ConnectorKind = "sources" | "destinations";
+
+/** Same endpoints for sources and destinations. */
+export function connectorApi(kind: ConnectorKind) {
+  const singular = kind === "sources" ? "source" : "destination";
+  return {
+    types: () => request<Catalog>("GET", `/api/${singular}-types`),
+    list: () => request<Connector[]>("GET", `/api/${kind}`),
+    get: (id: number) => request<Connector>("GET", `/api/${kind}/${id}`),
+    create: (body: ConnectorInput) => request<Connector>("POST", `/api/${kind}`, body),
+    update: (id: number, body: ConnectorInput) =>
+      request<Connector>("PUT", `/api/${kind}/${id}`, body),
+    remove: (id: number) => request<void>("DELETE", `/api/${kind}/${id}`),
+    test: (id: number) => request<Connector>("POST", `/api/${kind}/${id}/test`),
+    testInput: (body: Omit<ConnectorInput, "name"> & { id?: number }) =>
+      request<TestOutcome>("POST", `/api/${kind}/test`, body),
+  };
+}
+
+export function message(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
