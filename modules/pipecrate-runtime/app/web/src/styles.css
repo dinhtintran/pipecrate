@@ -232,3 +232,28 @@ pre.log { background: var(--surface-2); border-radius: 8px; padding: 12px; margi
   .hide-sm { display: none; }
   .sync-table select { min-width: 110px; }
 }
+
+/* Schedules */
+.schedule { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.schedule legend { font-weight: 600; font-size: 1rem; margin-bottom: 8px; }
+.sched-opt { padding: 10px 12px; }
+.sched-opt > .sched-body > span:not(.muted) { font-weight: 400; font-size: 14px; }
+.sched-body { display: flex; flex-direction: column; gap: 8px; flex: 1; min-width: 0; }
+.stack-sm { display: flex; flex-direction: column; gap: 8px; }
+.time-chip { display: inline-flex; align-items: center; gap: 4px; }
+.time-chip input { width: auto; }
+.day-row { gap: 4px; }
+button.day { padding: 3px 9px; font-size: 12.5px; border-radius: 999px; }
+button.day.on { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+input.mono { font-family: var(--mono); }
+.next-runs { margin: 4px 0 0; }
+.card.row { gap: 16px; }
+.card.row h3 { margin-bottom: 2px; }
+.card.row p { margin: 0; }
+
+/* Notification channels */
+.helper { border: 1px dashed var(--border); border-radius: var(--radius); padding: 10px 12px;
+  display: flex; flex-direction: column; gap: 8px; }
+.chat-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column;
+  gap: 6px; }
+.chat-list li { display: flex; gap: 10px; align-items: center; }

@@ -5,10 +5,9 @@ The web app you use day to day once the platform is running. Version 0.1.0 provi
 - sign-in;
 - **Sources**: PostgreSQL and MySQL/MariaDB;
 - **Destinations**: PostgreSQL;
-- **Connections**: pick tables and how each one syncs;
-- **Runs**: Run now, full reload, run history with row counts and logs.
-
-Schedules, cancelling a run and failure notifications come next.
+- **Connections**: pick tables, how each one syncs, and when it runs;
+- **Runs**: Run now, full reload, cancel, run history with row counts and logs;
+- **Notifications**: email, Slack or Telegram when a connection fails.
 
 ## Open it
 
@@ -83,6 +82,27 @@ The cursor is usually `updated_at`. PipeCrate looks for common names on date and
 columns. Columns added in the source later are added to the destination table on the next
 run.
 
+## Schedules
+
+Each connection runs on one of these:
+
+| Option | Example |
+|---|---|
+| Only when you press Run now | The default |
+| Repeatedly | Every 15 minutes, or every 6 hours (counted from midnight: 00:00, 06:00, …) |
+| At set times | 06:00 and 18:00, Monday to Friday |
+| Cron expression | `30 7 * * 1-5` is 07:30 Monday to Friday |
+
+- **Timezone:** times use `config.timezone` (default `Asia/Ho_Chi_Minh`). The editor shows
+  the next run times as you pick.
+- **Minimum gap:** runs start at most every 5 minutes.
+- **Pause** stops scheduled runs and keeps the schedule. **Resume** picks it up again.
+  Run now works while paused.
+- **Still running:** if a scheduled time comes while the previous run is still going, it
+  is recorded as **Skipped**, once per run.
+- **After downtime:** if the app was down at a scheduled time, that run happens once when
+  it is back. It does not run once for every missed slot.
+
 ## Runs
 
 - **Run now** queues a run. A connection runs once at a time.
@@ -100,13 +120,36 @@ run.
   app container is recreated.
 - **A restart while a run is in progress** marks that run failed ("interrupted"). Queued
   runs start once the app is back.
+- **Cancel run** stops a queued or running run.
+  - Tables the run already finished keep their new rows, and the next run continues from
+    there.
+  - A run that does not stop within 15 seconds is killed.
+
+## Notifications
+
+Under **Notifications**, add one or more channels. Every channel gets a message when a
+connection **starts** failing, and one more when it **works again**. Repeated failures in
+between send nothing, so a schedule of every 15 minutes cannot flood the chat.
+
+| Channel | What you need |
+|---|---|
+| Email | An SMTP server: host, port, STARTTLS or SSL, a username and password (for Gmail or Microsoft 365, an app password), and the addresses to send to |
+| Slack | An incoming webhook URL: create a Slack app in your workspace, turn on Incoming Webhooks, and add one for the channel |
+| Telegram | A bot token from @BotFather, and the chat. Send the bot a message (or add it to a group), then press **Find chats** |
+
+- **Saving checks the settings without posting anything.** Use **Send test message** to
+  see a real message.
+- **Delivery status:** the list shows when the last message was delivered, or why it was
+  not.
+- **Links:** set `config.publicUrl` (for example `https://data.example.com`) and each
+  message links to the run. Without it, messages have no link.
 
 ## Secrets
 
 | Variable | Used for |
 |---|---|
 | `PIPECRATE_ADMIN_PASSWORD` | Password of the first admin, used on first start only |
-| `PIPECRATE_SECRET_KEY` | Encrypts stored source and destination credentials |
+| `PIPECRATE_SECRET_KEY` | Encrypts stored source, destination and channel credentials |
 
 Back up `PIPECRATE_SECRET_KEY`. If it changes or is lost, stored credentials cannot be
 decrypted and must be entered again.
@@ -129,15 +172,18 @@ This also signs the user out on every device.
 - The port binds to `deployment.bindAddress` (default `127.0.0.1`). To reach the app from
   other machines, put it behind a reverse proxy with HTTPS and set
   `config.secureCookies: true`.
+- Notifications need outbound internet access: Slack (`hooks.slack.com`), Telegram
+  (`api.telegram.org`), or your mail server. Slack webhook URLs and bot tokens are stored
+  encrypted like passwords, and are masked in error messages.
 
 ## Limitations
 
-- The connection test reaches whatever host and port you enter, from inside the platform.
-  Only signed-in users can run it.
+- The connection test and the email check reach whatever host and port you enter, from
+  inside the platform. Only signed-in users can run them.
 - Platform destinations use the PostgreSQL admin role. Least-privilege loader roles come
   later.
-- There are no schedules yet. Runs start only with **Run now**. A run cannot be cancelled
-  from the app yet.
+- One timezone for the whole app. Notifications go to every channel; you cannot route a
+  connection to one channel yet.
 - Removing a table from a connection, or changing its prefix, leaves the old destination
   table in place. Drop it yourself if you no longer need it.
 - Rows deleted in the source are not deleted in the destination, except with Replace or a

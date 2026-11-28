@@ -1,8 +1,9 @@
-"""CRUD + connection test for sources and destinations (same rules for both).
+"""CRUD + connection test for sources, destinations and notification channels (same rules).
 
 Secrets are write-only: views never include them. Saving also runs the connection test
 and records the result; a failing test does not block saving (the server may just be
-down right now). Anything used by a connection cannot be deleted.
+down right now). Sources and destinations used by a connection cannot be deleted.
+A channel's test checks its settings without posting a message (see routes/channels.py).
 """
 
 # No `from __future__ import annotations`: FastAPI resolves route annotations at runtime.
@@ -15,8 +16,10 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.exc import SQLAlchemyError
 
+from pipecrate_runtime.channels import catalog as channel_catalog
+from pipecrate_runtime.channels import registry as channel_types
 from pipecrate_runtime.connectors import ConfigError, TestResult, clean
-from pipecrate_runtime.db import Connection, Destination, Source, utcnow
+from pipecrate_runtime.db import Connection, Destination, NotificationChannel, Source, utcnow
 from pipecrate_runtime.deps import AppSettings, AppVault, Db, current_user
 from pipecrate_runtime.destinations import catalog as destination_catalog
 from pipecrate_runtime.destinations import registry as destination_types
@@ -54,13 +57,15 @@ class Kind:
     model: type
     types: Callable[[], dict[str, Any]]
     catalog: Callable[[Settings], dict]
-    connection_fk: Any
+    connection_fk: Any  # None when connections never refer to it
 
 
 SOURCES = Kind("sources", "source", Source, source_types, source_catalog,
                Connection.source_id)
 DESTINATIONS = Kind("destinations", "destination", Destination, destination_types,
                     destination_catalog, Connection.destination_id)
+CHANNELS = Kind("channels", "channel", NotificationChannel, channel_types, channel_catalog,
+                None)
 
 
 def invalid(exc: ConfigError) -> HTTPException:
@@ -72,11 +77,16 @@ def connector_view(kind: Kind, row) -> dict:
     last = None if row.last_test_at is None else {
         "at": row.last_test_at.isoformat(), "ok": row.last_test_ok,
         "message": row.last_test_message}
-    return {"id": row.id, "name": row.name, "type": row.type,
+    view = {"id": row.id, "name": row.name, "type": row.type,
             "typeTitle": found.title if found else row.type, "config": row.config,
             "target": found.target(row.config) if found else "",
             "hasSecret": row.secret is not None, "createdAt": row.created_at.isoformat(),
             "updatedAt": row.updated_at.isoformat(), "lastTest": last}
+    if kind is CHANNELS:
+        view["lastSent"] = None if row.last_sent_at is None else {
+            "at": row.last_sent_at.isoformat(), "ok": row.last_send_error is None,
+            "message": row.last_send_error or "Delivered."}
+    return view
 
 
 def make_router(kind: Kind) -> APIRouter:
@@ -177,8 +187,9 @@ def make_router(kind: Kind) -> APIRouter:
     def delete_item(item_id: int, db: Db):
         with db.session() as session:
             row = get(session, item_id)
-            users = session.scalars(select(Connection.name).where(kind.connection_fk == item_id)
-                                    .order_by(Connection.name)).all()
+            users = [] if kind.connection_fk is None else session.scalars(
+                select(Connection.name).where(kind.connection_fk == item_id)
+                .order_by(Connection.name)).all()
             if users:
                 raise HTTPException(409, f"Used by connection{'s' if len(users) > 1 else ''} "
                                          f"{', '.join(users)}. Delete or change "

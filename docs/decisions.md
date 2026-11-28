@@ -257,7 +257,7 @@ Discovery suggests a mode from the primary key and from cursor-like time columns
 
 **Privacy:** dlt telemetry is disabled (`RUNTIME__DLTHUB_TELEMETRY=false`).
 
-**Known gaps:** no schedules, no cancel, no deletes propagation. These are M4 and later.
+**Known gaps:** no deletes propagation. Schedules and cancelling came in M4 (D-020).
 
 ## D-019: Only sources that need no provider approval (Accepted, 2026-11-25)
 
@@ -276,7 +276,53 @@ are offered.
 - Destinations need no approval: BigQuery, ClickHouse, S3 and SQL Server stay planned.
 - The factory wizard and the app show the same list.
 
-## Open risks and questions
+## D-020: Schedules, cancelling and failure notifications (Accepted, 2026-11-25)
+
+**Schedules** live on the connection as JSON and are evaluated by the app itself. No
+Airflow and no cron daemon.
+
+- **Forms:** manual; every N minutes or hours from a fixed list, counted from midnight;
+  daily at set times on chosen weekdays; or a five-field cron expression.
+- **Model:** every form compiles to cron-like specs with one "next time" algorithm
+  (`schedule.py`). Cron parsing is our own code, about 60 lines, rather than a
+  dependency.
+- **Timezone:** times are wall-clock times in one app-wide timezone (`config.timezone`,
+  default `Asia/Ho_Chi_Minh`). The `tzdata` package is bundled.
+- **Minimum gap:** runs start at most every 5 minutes.
+- **Dispatching:** the runner thread queues due runs on each tick and stores `next_run_at`.
+  - After an outage, a missed slot runs once, then the schedule continues from now.
+  - A slot that arrives while the connection is still running becomes a `skipped` run,
+    recorded at most once per active run.
+
+**Pause** keeps the schedule but stops scheduled runs. Run now still works.
+
+**Cancel:**
+- The API marks the run `cancelled` first.
+- The runner then sends SIGTERM to the worker's process group, and SIGKILL after 15
+  seconds.
+- The worker turns SIGTERM into an exception, so temporary files and connections are
+  cleaned up. It never overwrites a `cancelled` status.
+- Rows already committed stay. dlt's incremental state lives in the destination, so the
+  next run continues from there.
+
+**Notifications** go to channels: email (SMTP), Slack (incoming webhook) and Telegram (own
+bot). Lark was dropped at the user's request.
+
+- **Shape:** channels reuse the source/destination connector shape (typed fields,
+  write-only encrypted secrets, a check on save).
+- **Checking without sending:**
+  - email signs in to the mail server;
+  - Slack posts an empty payload, whose error code proves the webhook exists;
+  - Telegram calls `getMe` and `getChat`.
+- **Send test message** posts a real message.
+- **When to send:** a message goes out only when a connection *starts* failing, and once
+  more when it works again, so a frequent schedule cannot flood a chat. Every channel gets
+  every connection's messages. Per-connection routing can come later.
+- **Delivery:** happens on a background thread. Each channel records its last delivery and
+  error.
+- **Links:** set `config.publicUrl` and messages link to the run.
+
+
 
 | Topic | Status / next action |
 |---|---|

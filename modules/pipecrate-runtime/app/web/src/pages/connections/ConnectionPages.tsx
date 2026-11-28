@@ -1,11 +1,21 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, type ConnectionInfo, message, type RunInfo } from "../../api";
-import { go, RunBadge, TypeMark, when } from "../../components";
+import { at, go, isActive, RunBadge, TypeMark, when } from "../../components";
 import { RunsTable } from "../runs/RunPages";
 
 const MODE_LABEL = { full: "Replace", append: "Append", merge: "Upsert" } as const;
-const isActive = (run: RunInfo | null | undefined) =>
-  run?.status === "queued" || run?.status === "running";
+
+/** "Every hour · next Thu 26 Nov, 06:00", "Paused", or "Manual". */
+function ScheduleSummary({ c }: { c: ConnectionInfo }) {
+  if (c.schedule.kind === "manual") return <span className="muted small">Manual</span>;
+  return (
+    <>
+      <span className="small">{c.scheduleText}</span>
+      {c.paused ? <span className="badge small-badge">Paused</span>
+        : c.nextRunAt && <span className="muted small block">next {at(c.nextRunAt, c.timezone)}</span>}
+    </>
+  );
+}
 
 /** Poll `load` every `ms` while `active` is true. */
 function usePolling(load: () => void, active: boolean, ms: number) {
@@ -57,7 +67,7 @@ export function ConnectionList() {
         <section className="card flush">
           <table className="table">
             <thead>
-              <tr><th>Name</th><th className="hide-sm">Tables</th><th>Last run</th><th /></tr>
+              <tr><th>Name</th><th className="hide-sm">Schedule</th><th>Last run</th><th /></tr>
             </thead>
             <tbody>
               {rows.map((c) => (
@@ -71,7 +81,7 @@ export function ConnectionList() {
                       </span>
                     </a>
                   </td>
-                  <td className="small hide-sm">{c.config.tables.length}</td>
+                  <td className="hide-sm"><ScheduleSummary c={c} /></td>
                   <td>
                     {c.lastRun ? <>
                       <RunBadge status={c.lastRun.status} />
@@ -98,7 +108,7 @@ export function ConnectionDetail({ id }: { id: number }) {
   const [connection, setConnection] = useState<ConnectionInfo | null>(null);
   const [runs, setRuns] = useState<RunInfo[] | null>(null);
   const [error, setError] = useState("");
-  const [confirm, setConfirm] = useState<"" | "reload" | "delete">("");
+  const [confirm, setConfirm] = useState<"" | "reload" | "delete" | "cancel">("");
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(() => {
@@ -145,9 +155,14 @@ export function ConnectionDetail({ id }: { id: number }) {
               </p>
             </div>
           </div>
-          <div className="row">
+          <div className="row wrap">
             <button onClick={() => go(`#/connections/${id}/edit`)} disabled={active}>Edit</button>
-            <button onClick={() => setConfirm("reload")} disabled={active || busy}>Full reload…</button>
+            {active ? (
+              <button className="danger" disabled={busy} onClick={() => setConfirm("cancel")}>
+                Cancel run…</button>
+            ) : (
+              <button onClick={() => setConfirm("reload")} disabled={busy}>Full reload…</button>
+            )}
             <button className="primary" disabled={active || busy}
                     onClick={() => act(() => api.startRun(id))}>
               {active ? "Running…" : "Run now"}
@@ -167,6 +182,40 @@ export function ConnectionDetail({ id }: { id: number }) {
           </span>
         </div>
       )}
+
+      {confirm === "cancel" && runs?.[0] && (
+        <div className="banner warn row between wrap">
+          <span>Stop run #{runs[0].id}? Tables it already finished keep their new rows; the next
+            run carries on from there.</span>
+          <span className="row">
+            <button onClick={() => setConfirm("")}>Keep running</button>
+            <button className="danger solid" disabled={busy}
+                    onClick={() => act(() => api.cancelRun(runs[0].id))}>Cancel run</button>
+          </span>
+        </div>
+      )}
+
+      <section className="card row between wrap">
+        <div>
+          <h3>Schedule</h3>
+          <p className="muted small">
+            {connection.schedule.kind === "manual" ? "Runs only when you press Run now."
+              : connection.paused ? <>{connection.scheduleText}. <strong>Paused</strong>: scheduled
+                runs are off until you resume. Run now still works.</>
+              : <>{connection.scheduleText} ({connection.timezone}).
+                {connection.nextRunAt && <> Next run {at(connection.nextRunAt, connection.timezone)}.</>}</>}
+          </p>
+        </div>
+        <div className="row">
+          {connection.schedule.kind !== "manual" && (connection.paused ? (
+            <button disabled={busy} onClick={() => act(() => api.resume(id))}>Resume</button>
+          ) : (
+            <button disabled={busy} onClick={() => act(() => api.pause(id))}>Pause</button>
+          ))}
+          <button onClick={() => go(`#/connections/${id}/edit`)} disabled={active}>
+            Change schedule</button>
+        </div>
+      </section>
 
       <div className="grid">
         <section className="card flush">

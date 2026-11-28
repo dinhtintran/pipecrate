@@ -17,6 +17,9 @@ const MARKS: Record<string, { mark: string; tone: string }> = {
   "google-sheets": { mark: "GS", tone: "green" },
   hubspot: { mark: "HS", tone: "amber" },
   "rest-api": { mark: "{}", tone: "slate" },
+  email: { mark: "@", tone: "slate" },
+  slack: { mark: "SL", tone: "rose" },
+  telegram: { mark: "TG", tone: "blue" },
 };
 
 export function TypeMark({ type }: { type: string }) {
@@ -31,14 +34,17 @@ export function TestStatus({ last }: { last: Connector["lastTest"] }) {
     : <span className="badge badge-error" title={last.message}>Failing</span>;
 }
 
-export function TestReport({ outcome }: { outcome: TestOutcome }) {
+export function TestReport({ outcome, okTitle = "Connection works",
+                             failTitle = "Connection test failed" }: {
+  outcome: TestOutcome; okTitle?: string; failTitle?: string;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   // The report sits under the form; bring it into view when a new result arrives.
   useEffect(() => { ref.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }); },
             [outcome]);
   return (
     <div ref={ref} className={`report ${outcome.ok ? "ok" : "error"}`} role="status">
-      <strong>{outcome.ok ? "Connection works" : "Connection test failed"}</strong>
+      <strong>{outcome.ok ? okTitle : failTitle}</strong>
       <ul className="checks">
         {outcome.checks.map((c) => (
           <li key={c.id}>
@@ -63,6 +69,8 @@ const RUN_BADGE: Record<RunStatus, [string, string]> = {
   running: ["badge badge-info", "Running"],
   succeeded: ["badge badge-ok", "Succeeded"],
   failed: ["badge badge-error", "Failed"],
+  cancelled: ["badge", "Cancelled"],
+  skipped: ["badge", "Skipped"],
 };
 
 export function RunBadge({ status }: { status: RunStatus }) {
@@ -84,6 +92,17 @@ export function duration(run: RunInfo): string {
   if (run.durationSeconds === null) return run.status === "running" ? "…" : "—";
   const s = run.durationSeconds;
   return s < 60 ? `${s.toFixed(1)} s` : `${Math.floor(s / 60)} min ${Math.round(s % 60)} s`;
+}
+
+export const isActive = (run?: RunInfo | null) =>
+  run?.status === "queued" || run?.status === "running";
+
+/** Run time in the app's timezone, e.g. "Thu 26 Nov, 06:00". */
+export function at(iso: string, timeZone?: string): string {
+  return new Date(iso).toLocaleString(undefined, {
+    weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit",
+    hour12: false, timeZone,
+  });
 }
 
 export function rows(n: number | null): string {

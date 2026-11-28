@@ -64,11 +64,27 @@ def test_app_source_is_copied_without_build_output(files):
                "pipecrate-runtime" for p in copied)
 
 
-def test_runtime_config_is_validated():
-    spec = project("pipecrate-runtime", pipecrate_runtime={"adminUser": "Root!"})
+@pytest.mark.parametrize("config", [{"adminUser": "Root!"}, {"timezone": "Not a zone!"},
+                                    {"publicUrl": "ftp://x"},
+                                    {"publicUrl": 'https://x.example/"; rm -rf'}])
+def test_runtime_config_is_validated(config):
+    spec = project("pipecrate-runtime", pipecrate_runtime=config)
     report = validate(spec, Registry.load())
     assert not report.ok
     assert any(i.code.value == "invalid_config" for i in report.issues)
+
+
+def test_timezone_and_public_url_reach_the_app(files):
+    env = yaml.safe_load(files[COMPOSE_FILE].content)["services"]["pipecrate-runtime"][
+        "environment"]
+    assert (env["RUNTIME_TIMEZONE"], env["RUNTIME_PUBLIC_URL"]) == ("Asia/Ho_Chi_Minh", "")
+    spec = project("pipecrate-runtime", pipecrate_runtime={
+        "timezone": "UTC", "publicUrl": "https://data.example.com"})
+    assert validate(spec, Registry.load()).ok
+    compose = yaml.safe_load(render_project(resolve(spec, Registry.load()))[COMPOSE_FILE].content)
+    env = compose["services"]["pipecrate-runtime"]["environment"]
+    assert (env["RUNTIME_TIMEZONE"], env["RUNTIME_PUBLIC_URL"]) == (
+        "UTC", "https://data.example.com")
 
 
 # -- generic asset behaviour ----------------------------------------------------------

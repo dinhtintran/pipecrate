@@ -1,18 +1,20 @@
-"""Connections (source -> destination, selected tables) and their runs."""
+"""Connections (source -> destination, selected tables, schedule). Runs are in runs.py."""
 
 # No `from __future__ import annotations`: FastAPI resolves route annotations at runtime.
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
 from sqlalchemy import func, select
 
 from pipecrate_runtime.connectors import ConfigError
 from pipecrate_runtime.db import Connection, Destination, Run, Source, utcnow
-from pipecrate_runtime.deps import AppRunner, Db, current_user
+from pipecrate_runtime.deps import AppSettings, Db, current_user
+from pipecrate_runtime.routes.runs import ACTIVE, run_view
+from pipecrate_runtime.schedule import describe, parse_schedule, upcoming
+from pipecrate_runtime.scheduler import planned
 
 router = APIRouter(prefix="/api", dependencies=[Depends(current_user)])
-ACTIVE = ("queued", "running")
 MAX_TABLES = 500
 
 
@@ -50,6 +52,7 @@ class ConnectionIn(BaseModel):
     sourceId: int
     destinationId: int
     config: dict
+    schedule: dict | None = None
 
     @field_validator("name")
     @classmethod
@@ -62,6 +65,10 @@ class ConnectionIn(BaseModel):
 
 class RunIn(BaseModel):
     fullReload: bool = False
+
+
+class ScheduleIn(BaseModel):
+    schedule: dict | None = None
 
 
 def _parse_config(raw: dict) -> dict:
@@ -78,20 +85,15 @@ def _parse_config(raw: dict) -> dict:
                                   "fields": ConfigError(fields).fields}) from exc
 
 
-def run_view(run: Run, connection_name: str | None = None) -> dict:
-    duration = None
-    if run.started_at and run.finished_at:
-        duration = round((run.finished_at - run.started_at).total_seconds(), 1)
-    return {"id": run.id, "connectionId": run.connection_id, "connectionName": connection_name,
-            "status": run.status, "trigger": run.trigger, "fullReload": run.full_reload,
-            "createdAt": run.created_at.isoformat(),
-            "startedAt": run.started_at.isoformat() if run.started_at else None,
-            "finishedAt": run.finished_at.isoformat() if run.finished_at else None,
-            "durationSeconds": duration, "rowsLoaded": run.rows_loaded,
-            "tables": run.tables or {}, "error": run.error}
+def _schedule(raw: dict | None, settings) -> dict:
+    try:
+        return parse_schedule(raw, settings.tz)
+    except ConfigError as exc:
+        raise HTTPException(422, {"message": "Some fields need attention.",
+                                  "fields": exc.fields}) from exc
 
 
-def _view(session, row: Connection) -> dict:
+def _view(session, row: Connection, settings) -> dict:
     source = session.get(Source, row.source_id)
     destination = session.get(Destination, row.destination_id)
     last = session.scalar(select(Run).where(Run.connection_id == row.id)
@@ -101,6 +103,10 @@ def _view(session, row: Connection) -> dict:
             "destination": {"id": destination.id, "name": destination.name,
                             "type": destination.type,
                             "schema": destination.config.get("schema")},
+            "schedule": row.schedule or {"kind": "manual"},
+            "scheduleText": describe(row.schedule), "paused": row.paused,
+            "timezone": settings.timezone,
+            "nextRunAt": row.next_run_at.isoformat() if row.next_run_at else None,
             "createdAt": row.created_at.isoformat(), "updatedAt": row.updated_at.isoformat(),
             "lastRun": run_view(last) if last else None}
 
@@ -137,34 +143,38 @@ def _active_run(session, connection_id: int) -> Run | None:
 
 
 @router.get("/connections")
-def list_connections(db: Db):
+def list_connections(db: Db, settings: AppSettings):
     with db.session() as session:
         rows = session.scalars(select(Connection).order_by(func.lower(Connection.name)))
-        return [_view(session, r) for r in rows]
+        return [_view(session, r, settings) for r in rows]
 
 
 @router.get("/connections/{connection_id}")
-def get_connection(connection_id: int, db: Db):
+def get_connection(connection_id: int, db: Db, settings: AppSettings):
     with db.session() as session:
-        return _view(session, _get(session, connection_id))
+        return _view(session, _get(session, connection_id), settings)
 
 
 @router.post("/connections", status_code=201)
-def create_connection(body: ConnectionIn, db: Db):
+def create_connection(body: ConnectionIn, db: Db, settings: AppSettings):
     config = _parse_config(body.config)
+    schedule = _schedule(body.schedule, settings)
     with db.session() as session:
         _check_refs(session, body)
         _check_name(session, body.name)
         row = Connection(name=body.name, source_id=body.sourceId,
-                         destination_id=body.destinationId, config=config)
+                         destination_id=body.destinationId, config=config, schedule=schedule,
+                         paused=False)
+        row.next_run_at = planned(row, utcnow(), settings.tz)
         session.add(row)
         session.flush()
-        return _view(session, row)
+        return _view(session, row, settings)
 
 
 @router.put("/connections/{connection_id}")
-def update_connection(connection_id: int, body: ConnectionIn, db: Db):
+def update_connection(connection_id: int, body: ConnectionIn, db: Db, settings: AppSettings):
     config = _parse_config(body.config)
+    schedule = _schedule(body.schedule, settings)
     with db.session() as session:
         row = _get(session, connection_id)
         _check_refs(session, body)
@@ -172,8 +182,36 @@ def update_connection(connection_id: int, body: ConnectionIn, db: Db):
         if _active_run(session, row.id):
             raise HTTPException(409, "A run is in progress. Wait for it to finish, then save.")
         row.name, row.source_id, row.destination_id = body.name, body.sourceId, body.destinationId
-        row.config, row.updated_at = config, utcnow()
-        return _view(session, row)
+        row.config, row.schedule, row.updated_at = config, schedule, utcnow()
+        row.next_run_at = planned(row, utcnow(), settings.tz)
+        return _view(session, row, settings)
+
+
+@router.post("/connections/{connection_id}/pause")
+def pause_connection(connection_id: int, db: Db, settings: AppSettings):
+    """Stop scheduled runs (the schedule is kept). Run now still works."""
+    with db.session() as session:
+        row = _get(session, connection_id)
+        row.paused, row.next_run_at = True, None
+        return _view(session, row, settings)
+
+
+@router.post("/connections/{connection_id}/resume")
+def resume_connection(connection_id: int, db: Db, settings: AppSettings):
+    with db.session() as session:
+        row = _get(session, connection_id)
+        row.paused = False
+        row.next_run_at = planned(row, utcnow(), settings.tz)
+        return _view(session, row, settings)
+
+
+@router.post("/schedules/preview")
+def preview_schedule(body: ScheduleIn, settings: AppSettings):
+    """Check a schedule and list its next run times, for the editor."""
+    schedule = _schedule(body.schedule, settings)
+    times = upcoming(schedule, utcnow(), settings.tz, 5)
+    return {"schedule": schedule, "text": describe(schedule), "timezone": settings.timezone,
+            "next": [t.isoformat() for t in times]}
 
 
 @router.delete("/connections/{connection_id}", status_code=204)
@@ -199,29 +237,3 @@ def start_run(connection_id: int, body: RunIn, db: Db):
         session.add(run)
         session.flush()
         return run_view(run, row.name)
-
-
-@router.get("/runs")
-def list_runs(db: Db, connection: int | None = Query(default=None),
-              limit: int = Query(default=50, ge=1, le=500)):
-    with db.session() as session:
-        query = select(Run, Connection.name).join(Connection, Run.connection_id == Connection.id)
-        if connection is not None:
-            query = query.where(Run.connection_id == connection)
-        rows = session.execute(query.order_by(Run.id.desc()).limit(limit)).all()
-        return [run_view(run, name) for run, name in rows]
-
-
-@router.get("/runs/{run_id}")
-def get_run(run_id: int, db: Db, runner: AppRunner):
-    with db.session() as session:
-        run = session.get(Run, run_id)
-        if run is None:
-            raise HTTPException(404, "Run not found.")
-        connection = session.get(Connection, run.connection_id)
-        view, stored = run_view(run, connection.name), run.log
-    # The worker records its outcome a moment before the runner stores the log, so prefer
-    # the live log whenever the runner still tracks the process.
-    live = runner.live_log(run_id)
-    return {**view, "log": live if live is not None else (stored or "")}
-

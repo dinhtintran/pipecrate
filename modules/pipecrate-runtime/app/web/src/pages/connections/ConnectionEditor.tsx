@@ -1,9 +1,10 @@
 import { type FormEvent, useEffect, useMemo, useState } from "react";
 import {
   api, ApiError, type Connector, connectorApi, type DiscoveredTable, type Discovery, message,
-  type SyncMode, type TableSync,
+  type Schedule, type SyncMode, type TableSync,
 } from "../../api";
 import { go } from "../../components";
+import { ScheduleField } from "./ScheduleField";
 
 const MODES: { id: SyncMode; label: string; help: string }[] = [
   { id: "full", label: "Replace", help: "Copy the whole table every run." },
@@ -33,6 +34,7 @@ export function ConnectionEditor({ id }: { id?: number }) {
   const [discovery, setDiscovery] = useState<Discovery | null>(null);
   const [picks, setPicks] = useState<Record<string, Pick>>({});
   const [saved, setSaved] = useState<TableSync[] | null>(null);
+  const [schedule, setSchedule] = useState<Schedule | null>(id ? null : { kind: "manual" });
   const [filter, setFilter] = useState("");
   const [loadingTables, setLoadingTables] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -53,6 +55,7 @@ export function ConnectionEditor({ id }: { id?: number }) {
           setPrefix(c.config.tablePrefix);
           setPrefixTouched(true);
           setSaved(c.config.tables);
+          setSchedule(c.schedule);
         } else {
           if (s.length === 1) setSourceId(s[0].id);
           if (d.length === 1) setDestinationId(d[0].id);
@@ -106,7 +109,7 @@ export function ConnectionEditor({ id }: { id?: number }) {
     setError("");
     setFieldErrors({});
     const body = {
-      name, sourceId, destinationId,
+      name, sourceId, destinationId, schedule: schedule ?? { kind: "manual" as const },
       config: {
         schema: discovery.schema, tablePrefix: prefix,
         tables: chosen.map(([table, p]) => ({ name: table, mode: p.mode,
@@ -273,6 +276,11 @@ export function ConnectionEditor({ id }: { id?: number }) {
             is newer than last time; Upsert also replaces changed rows by primary key.
           </p>
           {fieldErrors.tables && <p className="field-error pad">{fieldErrors.tables}</p>}
+        </section>
+
+        <section className="card form">
+          {schedule && <ScheduleField value={schedule} onChange={setSchedule}
+                                      error={fieldErrors.schedule} />}
         </section>
 
         <div className="row between">

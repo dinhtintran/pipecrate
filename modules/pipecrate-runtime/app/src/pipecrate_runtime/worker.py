@@ -7,12 +7,17 @@ outcome itself; the runner only steps in if the process dies without doing so.
 Each connection is its own dlt pipeline (`pipecrate_connection_<id>`) with its own schema
 in the destination dataset, so connections sharing a schema never touch each other's
 tables. dlt keeps incremental cursors in the destination, so no local state is needed.
+
+Cancelling: the API marks the run cancelled, then the runner sends SIGTERM. The worker turns
+it into the `Cancelled` exception so temporary files and connections are cleaned up, and
+never overwrites the cancelled status.
 """
 
 from __future__ import annotations
 
 import logging
 import os
+import signal
 import sys
 import tempfile
 import time
@@ -20,6 +25,8 @@ import traceback
 
 # Self-hosted: never send usage telemetry. Must be set before dlt is imported.
 os.environ.setdefault("RUNTIME__DLTHUB_TELEMETRY", "false")
+
+from sqlalchemy import update  # noqa: E402
 
 from pipecrate_runtime.connectors import clean  # noqa: E402
 from pipecrate_runtime.db import Connection, Database, Destination, Run, Source, utcnow  # noqa: E402
@@ -29,6 +36,14 @@ from pipecrate_runtime.settings import Settings  # noqa: E402
 from pipecrate_runtime.sources import registry as source_types  # noqa: E402
 
 log = logging.getLogger("pipecrate_runtime.worker")
+
+
+class Cancelled(BaseException):  # noqa: N818 - not an error; BaseException skips `except Exception`
+    """Raised in the worker when the runner asks it to stop."""
+
+
+def _on_sigterm(signum, frame):
+    raise Cancelled()
 
 
 def pipeline_name(connection_id: int) -> str:
@@ -42,6 +57,9 @@ def execute(run_id: int, settings: Settings, db: Database) -> str:
         run = session.get(Run, run_id)
         if run is None:
             raise SystemExit(f"run {run_id} not found")
+        if run.status not in ("queued", "running"):
+            log.info("Run #%s is %s; nothing to do.", run_id, run.status)
+            return run.status
         connection = session.get(Connection, run.connection_id)
         source = session.get(Source, connection.source_id)
         destination = session.get(Destination, connection.destination_id)
@@ -64,6 +82,10 @@ def execute(run_id: int, settings: Settings, db: Database) -> str:
                + dst_type.secrets(plan["destination"][1], plan["destination"][2], settings))
     try:
         counts = _load(plan, src_type, dst_type, settings)
+    except Cancelled:
+        log.warning("Run cancelled; stopped before it finished. Tables already loaded in this "
+                    "run keep their new rows; the next run continues from there.")
+        return "cancelled"
     except Exception as exc:  # noqa: BLE001 - any failure is reported on the run
         detail = clean(_root_message(exc), secrets)
         log.error("Run failed: %s", detail)
@@ -137,10 +159,11 @@ def _root_message(exc: BaseException) -> str:
 
 def _finish(db: Database, run_id: int, status: str, rows: int | None = None,
             tables: dict | None = None, error: str | None = None) -> None:
+    # Only a run still marked running is updated: a cancelled run stays cancelled.
     with db.session() as session:
-        run = session.get(Run, run_id)
-        run.status, run.finished_at = status, utcnow()
-        run.rows_loaded, run.tables, run.error = rows, tables, error
+        session.execute(update(Run).where(Run.id == run_id, Run.status == "running").values(
+            status=status, finished_at=utcnow(), rows_loaded=rows, tables=tables,
+            error=error))
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -151,6 +174,7 @@ def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=os.environ.get("RUNTIME_LOG_LEVEL", "INFO"), stream=sys.stdout,
                         format="%(asctime)s UTC %(levelname)s %(message)s", force=True)
     logging.Formatter.converter = time.gmtime  # say which clock the log uses
+    signal.signal(signal.SIGTERM, _on_sigterm)
     settings = Settings.from_env()
     status = execute(int(args[0]), settings, Database(settings.database_url))
     return 0 if status == "succeeded" else 1

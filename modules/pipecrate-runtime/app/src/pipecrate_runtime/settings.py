@@ -6,6 +6,8 @@ import os
 import re
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from sqlalchemy.engine import URL
 
@@ -43,6 +45,12 @@ class Settings:
     web_dir: Path | None = None
     platform_db: PlatformDb | None = None
     max_parallel_runs: int = 2
+    timezone: str = "Asia/Ho_Chi_Minh"
+    public_url: str = ""
+
+    @property
+    def tz(self) -> ZoneInfo:
+        return ZoneInfo(self.timezone)
 
     @classmethod
     def from_env(cls, env: dict[str, str] | None = None) -> Settings:
@@ -65,6 +73,8 @@ class Settings:
             web_dir=Path(web_dir) if web_dir else None,
             platform_db=_platform_db(env),
             max_parallel_runs=_int(env, "RUNTIME_MAX_PARALLEL_RUNS", 2, 1, 16),
+            timezone=_timezone(env.get("RUNTIME_TIMEZONE") or "Asia/Ho_Chi_Minh"),
+            public_url=_public_url(env.get("RUNTIME_PUBLIC_URL", "")),
         )
 
 
@@ -86,6 +96,27 @@ def _int(env: dict[str, str], name: str, default: int, low: int, high: int) -> i
     if not low <= value <= high:
         raise SettingsError(f"{name} must be between {low} and {high}")
     return value
+
+
+def _timezone(name: str) -> str:
+    try:
+        ZoneInfo(name)
+    except (ZoneInfoNotFoundError, ValueError) as exc:
+        raise SettingsError(f"RUNTIME_TIMEZONE {name!r} is not a known timezone "
+                            "(for example Asia/Ho_Chi_Minh)") from exc
+    return name
+
+
+def _public_url(raw: str) -> str:
+    """Address people use to open the app; links in notifications start with it."""
+    url = raw.strip().rstrip("/")
+    if not url:
+        return ""
+    parts = urlsplit(url)
+    if parts.scheme not in ("http", "https") or not parts.netloc or parts.query \
+            or parts.fragment:
+        raise SettingsError("RUNTIME_PUBLIC_URL must look like https://data.example.com")
+    return url
 
 
 def _platform_db(env: dict[str, str]) -> PlatformDb | None:

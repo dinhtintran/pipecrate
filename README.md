@@ -81,7 +81,7 @@ dependency, `5` runtime failure, `6` cancelled.
 | `trino` | Stable. Runtime-verified with `trinodb/trino:484` |
 | `seaweedfs` | Stable. S3 object storage, runtime-verified with `chrislusf/seaweedfs:4.52`; creates `bronze`/`silver`/`gold` buckets |
 | `postgres` | Stable. Metadata database, runtime-verified with `postgres:18.6-alpine`; added automatically when a module needs `metadata.db`, one database per consumer |
-| `pipecrate-runtime` | Stable (0.1.0). The PipeCrate App: web app with sign-in to manage sources (PostgreSQL, MySQL), destinations (PostgreSQL) and connections, and run syncs with dlt. Built by Compose from source copied into the project; added to every new project by the wizard |
+| `pipecrate-runtime` | Stable (0.1.0). The PipeCrate App: web app with sign-in to manage sources (PostgreSQL, MySQL), destinations (PostgreSQL) and connections, and run syncs with dlt on a schedule, with failure notifications (email, Slack, Telegram). Built by Compose from source copied into the project; added to every new project by the wizard |
 | `minio` | Experimental. MinIO no longer publishes official images, so you must set `config.image` |
 
 Other modules of the reference stack (Iceberg catalog, ingestion, dbt, Airflow, Spark) are

@@ -1,12 +1,12 @@
 import { type FormEvent, useEffect, useState } from "react";
 import {
-  ApiError, type Catalog, type Config, type Connector, connectorApi, type ConnectorKind,
-  type FormField, message, type TestOutcome,
+  api, ApiError, type Catalog, type Config, type Connector, connectorApi, type ConnectorKind,
+  type FormField, message, type TelegramChats, type TestOutcome,
 } from "../../api";
 import { go, TestReport, TestStatus, TypeMark } from "../../components";
 import { KINDS } from "./kinds";
 
-type Busy = "" | "testing" | "saving" | "deleting";
+type Busy = "" | "testing" | "saving" | "deleting" | "sending" | "finding";
 // Fields a platform destination still asks for; the platform supplies everything else.
 const PLATFORM_FIELDS = new Set(["database", "schema"]);
 
@@ -37,6 +37,8 @@ export function ConnectorEditor({ of, type, id }: {
   const [outcome, setOutcome] = useState<TestOutcome | null>(null);
   const [notice, setNotice] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [delivery, setDelivery] = useState<{ ok: boolean; message: string } | null>(null);
+  const [chats, setChats] = useState<TelegramChats | null>(null);
 
   useEffect(() => {
     Promise.all([conn.types(), id ? conn.get(id) : Promise.resolve(null)])
@@ -86,6 +88,7 @@ export function ConnectorEditor({ of, type, id }: {
     setBusy(kindOfWork);
     setError("");
     setNotice("");
+    setDelivery(null);
     setFieldErrors({});
     try {
       await work();
@@ -113,12 +116,24 @@ export function ConnectorEditor({ of, type, id }: {
         go(`#/${of}`);
       } else {
         setExisting(saved);
-        setNotice("Saved, but the connection test failed. Fix the settings or test again later.");
+        setNotice(`Saved, but the ${meta.testLabel.toLowerCase()} failed. Fix the settings or `
+          + "try again later.");
         // Point the URL at the saved destination without remounting (keeps this report).
         if (!existing) window.history.replaceState(null, "", `#/${of}/${saved.id}`);
       }
     });
   };
+
+  const sendTest = () => run("sending", async () => {
+    const result = await api.sendTest(existing!.id);
+    setExisting(result);
+    setDelivery(result.delivery ?? null);
+  });
+
+  const findChats = () => run("finding", async () => {
+    const token = secret.botToken?.trim();
+    setChats(await api.telegramChats(token ? { botToken: token } : { id: existing?.id }));
+  });
 
   const remove = () => run("deleting", async () => {
     await conn.remove(existing!.id);
@@ -166,7 +181,7 @@ export function ConnectorEditor({ of, type, id }: {
 
         <label>
           <span>Name</span>
-          <input value={name} required maxLength={64} placeholder="Main warehouse"
+          <input value={name} required maxLength={64} placeholder={meta.namePlaceholder}
                  onChange={(e) => setName(e.target.value)} />
           {fieldError("name")}
         </label>
@@ -203,14 +218,58 @@ export function ConnectorEditor({ of, type, id }: {
           })}
         </div>
 
-        {outcome && <TestReport outcome={outcome} />}
+        {kind.id === "telegram" && (
+          <div className="helper">
+            <div className="row between wrap">
+              <span className="muted small">Message the bot in Telegram (or add it to a group and
+                post there), then find the chat here.</span>
+              <button type="button" className="small-btn" disabled={busy !== ""}
+                      onClick={findChats}>
+                {busy === "finding" ? "Looking…" : "Find chats"}
+              </button>
+            </div>
+            {chats && (chats.chats.length === 0 ? (
+              <p className="small muted">No messages to {chats.bot} yet. Send it any message,
+                then press Find chats again.</p>
+            ) : (
+              <ul className="chat-list">
+                {chats.chats.map((c) => (
+                  <li key={c.id}>
+                    <button type="button" className="small-btn"
+                            onClick={() => setValues((v) => ({ ...v, chatId: c.id }))}>
+                      Use
+                    </button>
+                    <span><strong>{c.title}</strong> <span className="muted small">
+                      {c.type} · {c.id}</span></span>
+                  </li>
+                ))}
+              </ul>
+            ))}
+          </div>
+        )}
 
-        <div className="row between">
-          <button type="button" disabled={busy !== ""} onClick={test}>
-            {busy === "testing" ? "Testing…" : "Test connection"}
-          </button>
+        {outcome && <TestReport outcome={outcome} okTitle={meta.okTitle}
+                                failTitle={meta.failTitle} />}
+        {delivery && (
+          <div className={`banner ${delivery.ok ? "ok" : "error"}`} role="status">
+            {delivery.ok ? delivery.message : `Not delivered: ${delivery.message}`}
+          </div>
+        )}
+
+        <div className="row between wrap">
+          <div className="row">
+            <button type="button" disabled={busy !== ""} onClick={test}>
+              {busy === "testing" ? "Checking…" : meta.testLabel}
+            </button>
+            {of === "channels" && existing && (
+              <button type="button" disabled={busy !== ""} onClick={sendTest}
+                      title="Uses the saved settings">
+                {busy === "sending" ? "Sending…" : "Send test message"}
+              </button>
+            )}
+          </div>
           <button className="primary" disabled={busy !== "" || !name.trim()}>
-            {busy === "saving" ? "Saving and testing…" : existing ? "Save changes" : `Create ${meta.singular}`}
+            {busy === "saving" ? "Saving and checking…" : existing ? "Save changes" : `Create ${meta.singular}`}
           </button>
         </div>
       </form>

@@ -59,6 +59,20 @@ def test_settings_require_a_strong_secret_and_db_parts():
         Settings.from_env({"RUNTIME_SECRET_KEY": "s" * 32, "RUNTIME_ADMIN_USER": "Bad User"})
 
 
+def test_timezone_and_public_url_settings():
+    base = {"RUNTIME_SECRET_KEY": "s" * 32, "RUNTIME_DATABASE_URL": "sqlite://"}
+    default = Settings.from_env(base)
+    assert (default.timezone, default.public_url) == ("Asia/Ho_Chi_Minh", "")
+    custom = Settings.from_env({**base, "RUNTIME_TIMEZONE": "Europe/Berlin",
+                                "RUNTIME_PUBLIC_URL": "https://data.example.com/"})
+    assert (custom.tz.key, custom.public_url) == ("Europe/Berlin", "https://data.example.com")
+    for name, value in [("RUNTIME_TIMEZONE", "Mars/Base"), ("RUNTIME_TIMEZONE", "../etc"),
+                        ("RUNTIME_PUBLIC_URL", "data.example.com"),
+                        ("RUNTIME_PUBLIC_URL", "https://x.example/?a=1")]:
+        with pytest.raises(SettingsError, match=name):
+            Settings.from_env({**base, name: value})
+
+
 def test_postgres_url_is_built_from_parts_without_escaping_problems():
     settings = Settings.from_env({
         "RUNTIME_SECRET_KEY": "s" * 32, "RUNTIME_DB_USER": "pipecrate",

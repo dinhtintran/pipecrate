@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, message, type RunInfo } from "../../api";
-import { duration, RunBadge, rows, when } from "../../components";
+import { duration, isActive as active, RunBadge, rows, when } from "../../components";
 
-const active = (run?: RunInfo | null) => run?.status === "queued" || run?.status === "running";
+const TRIGGER: Record<string, string> = { manual: "Run now", schedule: "Schedule" };
 
 export function RunsTable({ runs, showConnection = false }: {
   runs: RunInfo[]; showConnection?: boolean;
@@ -22,12 +22,14 @@ export function RunsTable({ runs, showConnection = false }: {
             <td>
               <a href={`#/runs/${r.id}`}>#{r.id}</a>
               {r.fullReload && <span className="badge small-badge">Full reload</span>}
+              {r.trigger === "schedule" && <span className="muted small block">scheduled</span>}
             </td>
             {showConnection && <td>{r.connectionName}</td>}
             <td>
               <RunBadge status={r.status} />
-              {r.status === "failed" && r.error && (
-                <span className="small error-text clamp block" title={r.error}>{r.error}</span>
+              {r.error && r.status !== "succeeded" && (
+                <span className={`small clamp block ${r.status === "failed" ? "error-text" : "muted"}`}
+                      title={r.error}>{r.error}</span>
               )}
             </td>
             <td className="small hide-sm">{when(r.startedAt ?? r.createdAt)}</td>
@@ -73,6 +75,8 @@ export function RunList() {
 export function RunDetail({ id }: { id: number }) {
   const [run, setRun] = useState<RunInfo | null>(null);
   const [error, setError] = useState("");
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
   const logRef = useRef<HTMLPreElement>(null);
   const load = useCallback(() => {
     api.run(id).then(setRun).catch((e) => setError(message(e)));
@@ -98,18 +102,50 @@ export function RunDetail({ id }: { id: number }) {
       : <p className="muted">Loading…</p>}</div>;
   }
   const tables = Object.entries(run.tables).sort(([a], [b]) => a.localeCompare(b));
+  async function cancel() {
+    setCancelling(true);
+    setError("");
+    try {
+      setRun({ ...run!, ...(await api.cancelRun(id)) });
+      setConfirmCancel(false);
+      setSettled(0);
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setCancelling(false);
+    }
+  }
   return (
     <div className="page">
       <header className="page-head">
         <a href={`#/connections/${run.connectionId}`} className="back">← {run.connectionName}</a>
-        <div className="row">
-          <h1>Run #{run.id}</h1>
-          <RunBadge status={run.status} />
-          {run.fullReload && <span className="badge">Full reload</span>}
+        <div className="row between wrap">
+          <div className="row">
+            <h1>Run #{run.id}</h1>
+            <RunBadge status={run.status} />
+            {run.fullReload && <span className="badge">Full reload</span>}
+          </div>
+          {active(run) && !confirmCancel && (
+            <button className="danger" onClick={() => setConfirmCancel(true)}>Cancel run…</button>
+          )}
         </div>
       </header>
-      {run.error && <div className="banner error" role="alert"><strong>What went wrong:</strong>{" "}
-        {run.error}</div>}
+      {error && <div className="banner error" role="alert">{error}</div>}
+      {confirmCancel && active(run) && (
+        <div className="banner warn row between wrap">
+          <span>Stop this run? Tables it already finished keep their new rows; the next run
+            carries on from there.</span>
+          <span className="row">
+            <button onClick={() => setConfirmCancel(false)}>Keep running</button>
+            <button className="danger solid" disabled={cancelling} onClick={cancel}>
+              {cancelling ? "Cancelling…" : "Cancel run"}</button>
+          </span>
+        </div>
+      )}
+      {run.error && (run.status === "failed"
+        ? <div className="banner error" role="alert"><strong>What went wrong:</strong>{" "}
+            {run.error}</div>
+        : <div className="banner warn" role="status">{run.error}</div>)}
       <div className="grid">
         <section className="card">
           <h3>Tables</h3>
@@ -132,7 +168,7 @@ export function RunDetail({ id }: { id: number }) {
             <dt>Started</dt><dd>{run.startedAt ? new Date(run.startedAt).toLocaleString() : "—"}</dd>
             <dt>Duration</dt><dd>{duration(run)}</dd>
             <dt>Rows loaded</dt><dd>{rows(run.rowsLoaded)}</dd>
-            <dt>Trigger</dt><dd>{run.trigger === "manual" ? "Run now" : run.trigger}</dd>
+            <dt>Trigger</dt><dd>{TRIGGER[run.trigger] ?? run.trigger}</dd>
           </dl>
         </section>
       </div>

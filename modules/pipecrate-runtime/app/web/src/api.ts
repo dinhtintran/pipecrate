@@ -51,7 +51,7 @@ export interface TestOutcome {
 
 export type Config = Record<string, string | number | boolean | null>;
 
-/** A saved source or destination. */
+/** A saved source, destination or notification channel. */
 export interface Connector {
   id: number;
   name: string;
@@ -64,6 +64,9 @@ export interface Connector {
   updatedAt: string;
   lastTest: { at: string; ok: boolean; message: string } | null;
   test?: TestOutcome;
+  /** Channels only: the last message sent. */
+  lastSent?: { at: string; ok: boolean; message: string } | null;
+  delivery?: { ok: boolean; message: string };
 }
 export type Destination = Connector;
 
@@ -88,7 +91,20 @@ export type SyncMode = "full" | "append" | "merge";
 export interface TableSync { name: string; mode: SyncMode; cursor: string | null }
 export interface ConnectionConfig { schema: string; tablePrefix: string; tables: TableSync[] }
 
-export type RunStatus = "queued" | "running" | "succeeded" | "failed";
+export type RunStatus = "queued" | "running" | "succeeded" | "failed" | "cancelled" | "skipped";
+
+export type Schedule =
+  | { kind: "manual" }
+  | { kind: "every"; minutes: number }
+  | { kind: "daily"; times: string[]; days: number[] }
+  | { kind: "cron"; expression: string };
+
+export interface SchedulePreview {
+  schedule: Schedule;
+  text: string;
+  timezone: string;
+  next: string[];
+}
 export interface RunInfo {
   id: number;
   connectionId: number;
@@ -112,6 +128,11 @@ export interface ConnectionInfo {
   config: ConnectionConfig;
   source: { id: number; name: string; type: string };
   destination: { id: number; name: string; type: string; schema: string | null };
+  schedule: Schedule;
+  scheduleText: string;
+  paused: boolean;
+  nextRunAt: string | null;
+  timezone: string;
   createdAt: string;
   updatedAt: string;
   lastRun: RunInfo | null;
@@ -122,6 +143,12 @@ export interface ConnectionInput {
   sourceId: number;
   destinationId: number;
   config: ConnectionConfig;
+  schedule: Schedule;
+}
+
+export interface TelegramChats {
+  bot: string;
+  chats: { id: string; title: string; type: string }[];
 }
 
 export class ApiError extends Error {
@@ -183,13 +210,27 @@ export const api = {
     request<RunInfo[]>("GET", `/api/runs?limit=${limit}`
       + (connectionId ? `&connection=${connectionId}` : "")),
   run: (id: number) => request<RunInfo>("GET", `/api/runs/${id}`),
+  cancelRun: (id: number) => request<RunInfo>("POST", `/api/runs/${id}/cancel`),
+  pause: (id: number) => request<ConnectionInfo>("POST", `/api/connections/${id}/pause`),
+  resume: (id: number) => request<ConnectionInfo>("POST", `/api/connections/${id}/resume`),
+  previewSchedule: (schedule: Schedule) =>
+    request<SchedulePreview>("POST", "/api/schedules/preview", { schedule }),
+
+  sendTest: (channelId: number) =>
+    request<Connector>("POST", `/api/channels/${channelId}/send-test`),
+  telegramChats: (body: { botToken?: string; id?: number }) =>
+    request<TelegramChats>("POST", "/api/channels/telegram/chats", body),
 };
 
-export type ConnectorKind = "sources" | "destinations";
+export type ConnectorKind = "sources" | "destinations" | "channels";
 
-/** Same endpoints for sources and destinations. */
+const SINGULAR: Record<ConnectorKind, string> = {
+  sources: "source", destinations: "destination", channels: "channel",
+};
+
+/** Same endpoints for sources, destinations and notification channels. */
 export function connectorApi(kind: ConnectorKind) {
-  const singular = kind === "sources" ? "source" : "destination";
+  const singular = SINGULAR[kind];
   return {
     types: () => request<Catalog>("GET", `/api/${singular}-types`),
     list: () => request<Connector[]>("GET", `/api/${kind}`),

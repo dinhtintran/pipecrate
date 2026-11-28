@@ -167,8 +167,8 @@ Direction since D-015: a self-hosted, Elton-style ELT product. The PipeCrate App
 3. ~~**M3** Sources (PostgreSQL, MySQL) and connections via dlt: table discovery with suggested
    sync modes, Run now, run history and logs, incremental (append/upsert) and full reload~~
    Done (D-018).
-4. **M4** Schedules (interval/cron), terminate, disable; failure notifications (email,
-   Slack, Telegram).
+4. ~~**M4** Schedules (interval/daily/cron), cancel a run, pause; failure notifications
+   (email, Slack, Telegram)~~ Done (D-020).
 5. **M5** More sources (only ones that need no provider approval, D-019): SQL Server,
    MongoDB, Google Sheets, GA4 (service account), Facebook Ads (own ad accounts),
    Haravan, KiotViet, Shopify, HubSpot, generic REST API. Partial reload by date range.

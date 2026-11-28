@@ -25,6 +25,8 @@ services:
       RUNTIME_MAX_PARALLEL_RUNS: "{{ module.config.maxParallelRuns }}"
       RUNTIME_SESSION_HOURS: "{{ module.config.sessionHours }}"
       RUNTIME_SECURE_COOKIES: "{{ 'true' if module.config.secureCookies else 'false' }}"
+      RUNTIME_TIMEZONE: "{{ module.config.timezone }}"
+      RUNTIME_PUBLIC_URL: "{{ module.config.publicUrl }}"
     ports:
       - "{{ project.bindAddress }}:{{ module.config.ports.app }}:8000"
     healthcheck:

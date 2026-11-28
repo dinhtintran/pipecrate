@@ -18,8 +18,9 @@ from pydantic import BaseModel, Field
 from pipecrate_runtime import __version__, auth
 from pipecrate_runtime.db import Database, User
 from pipecrate_runtime.deps import COOKIE, CurrentUser
-from pipecrate_runtime.routes import connections
-from pipecrate_runtime.routes.connectors import DESTINATIONS, SOURCES, make_router
+from pipecrate_runtime.notifier import Notifier
+from pipecrate_runtime.routes import channels, connections, runs
+from pipecrate_runtime.routes.connectors import CHANNELS, DESTINATIONS, SOURCES, make_router
 from pipecrate_runtime.runner import Runner
 from pipecrate_runtime.security import Vault
 from pipecrate_runtime.settings import Settings
@@ -55,7 +56,8 @@ def create_app(settings: Settings, database: Database | None = None,
                runner: Runner | None = None) -> FastAPI:
     db = database or Database(settings.database_url)
     throttle = throttle or auth.LoginThrottle()
-    runner = runner or Runner(settings, db, max_parallel=settings.max_parallel_runs)
+    runner = runner or Runner(settings, db, max_parallel=settings.max_parallel_runs,
+                              notifier=Notifier(settings, db))
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
@@ -72,6 +74,7 @@ def create_app(settings: Settings, database: Database | None = None,
     app.state.settings = settings
     app.state.vault = Vault(settings.secret_key)
     app.state.runner = runner
+    app.state.notifier = runner.notifier or Notifier(settings, db)
 
     @app.middleware("http")
     async def guard(request: Request, call_next):
@@ -136,7 +139,10 @@ def create_app(settings: Settings, database: Database | None = None,
 
     app.include_router(make_router(SOURCES))
     app.include_router(make_router(DESTINATIONS))
+    app.include_router(make_router(CHANNELS))
     app.include_router(connections.router)
+    app.include_router(runs.router)
+    app.include_router(channels.router)
 
     @app.api_route("/api/{path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"])
     def api_not_found(path: str):

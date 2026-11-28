@@ -117,12 +117,21 @@ class Connection(Base):
     destination_id: Mapped[int] = mapped_column(ForeignKey("destinations.id"), index=True)
     # {"schema": ..., "tablePrefix": ..., "tables": [{"name", "mode", "cursor"}]}
     config: Mapped[dict] = mapped_column(JSON)
+    # See schedule.py. Paused connections keep their schedule but do not run on it.
+    schedule: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    paused: Mapped[bool] = mapped_column(Boolean, default=False)
+    next_run_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True,
+                                                          index=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
 
 class Run(Base):
-    """One execution of a connection. Status: queued, running, succeeded, failed."""
+    """One execution of a connection.
+
+    Status: queued, running, succeeded, failed, cancelled, or skipped (a scheduled time came
+    while the previous run was still going). Trigger: manual or schedule.
+    """
 
     __tablename__ = "runs"
 
@@ -139,6 +148,25 @@ class Run(Base):
     tables: Mapped[dict | None] = mapped_column(JSON, nullable=True)  # table -> rows
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
     log: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class NotificationChannel(Base):
+    """Where failure messages go (email, Slack, Telegram). Same shape as Source."""
+
+    __tablename__ = "notification_channels"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(64), unique=True)
+    type: Mapped[str] = mapped_column(String(32))
+    config: Mapped[dict] = mapped_column(JSON)
+    secret: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    last_test_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    last_test_ok: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    last_test_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    last_sent_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    last_send_error: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
 class Database:

@@ -15,6 +15,7 @@ export const NAV = [
   { id: "sources", label: "Sources" },
   { id: "destinations", label: "Destinations" },
   { id: "runs", label: "Runs" },
+  { id: "channels", label: "Notifications" },
 ] as const;
 
 function currentRoute(): string {
@@ -88,6 +89,7 @@ function page(top: string, sub: string | undefined, extra: string | undefined, u
       return <Account user={user} onChanged={setUser} />;
     case "sources":
     case "destinations":
+    case "channels":
       return connectorPage(top, sub, extra);
     case "connections": {
       const id = toId(sub);
