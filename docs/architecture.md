@@ -24,8 +24,8 @@ place. Rules:
 |---|---|---|
 | Data Factory (ingest, schedules) | The app: sources, connections, runs, schedules (dlt in a worker process per run) | Done (M1–M4) |
 | Failure alerts | Email, Slack and Telegram channels | Done (M4) |
-| OneLake (one shared store) | Object storage (SeaweedFS) + Apache Iceberg tables + an Iceberg REST catalog | F1 |
-| SQL endpoint | Trino over the lakehouse | F1/F2 |
+| OneLake (one shared store) | SeaweedFS (S3) + Apache Iceberg tables + Lakekeeper (Iceberg REST catalog) | Done (F1) |
+| SQL endpoint | Trino over the lakehouse | Done (F1); used by the app |
 | SQL editor | Built into the app | F2 |
 | Notebooks | SQL and Python notebooks wired to the lakehouse | F3 |
 | Transformations | SQL with merge/overwrite/append and a schedule | F4 |
@@ -45,6 +45,7 @@ place. Rules:
 | `src/pipecrate/runner.py`, `worker.py` | Runner thread (claims runs, starts one worker process per run, cancels); worker runs dlt |
 | `src/pipecrate/schedule.py`, `scheduler.py` | Schedule rules and next times; queuing due runs |
 | `src/pipecrate/notifier.py` | Which run outcomes send messages, and delivery |
+| `src/pipecrate/lakehouse.py` | Catalog setup, dlt's Iceberg destination, Trino client and the upsert MERGE |
 | `web/` | React + Vite UI |
 | `deploy/` | `compose.yaml` (the whole platform), `.env.example`, `install.sh` |
 | `tests/app/`, `tests/integration/` | Unit tests; Docker tests that run `deploy/compose.yaml` |
@@ -66,9 +67,8 @@ Work one slice at a time; each ends with something a user can see working.
 
 1. ~~**M1–M4** App, destinations, sources and connections (dlt), schedules, cancel, pause,
    notifications~~ Done (D-016 to D-020).
-2. **F1 Lakehouse.** SeaweedFS + Iceberg REST catalog + Trino in `deploy/compose.yaml`.
-   A "Lakehouse" destination that is the default, so connections load Iceberg tables.
-   First step: a spike proving that dlt writes Iceberg tables through the catalog.
+2. ~~**F1 Lakehouse.** SeaweedFS + Lakekeeper + Trino in `deploy/compose.yaml`; a default
+   "Lakehouse" destination; upserts merged by Trino~~ Done (D-022).
 3. **F2 SQL editor.** Browse lakehouse tables, run queries through Trino, save queries.
 4. **F3 Notebooks.** SQL and Python cells, connected to the lakehouse with no setup.
 5. **F4 Transformations.** SQL models with merge/overwrite/append, on a schedule.

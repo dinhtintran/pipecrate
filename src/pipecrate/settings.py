@@ -35,6 +35,28 @@ class PlatformDb:
 
 
 @dataclass(frozen=True)
+class Lakehouse:
+    """The shared lakehouse: Iceberg tables in S3 storage, a REST catalog, and Trino.
+
+    All parts run inside the platform; the app reaches them on the internal network.
+    """
+
+    catalog_url: str  # Lakekeeper base URL; the Iceberg REST API is at /catalog
+    warehouse: str  # warehouse name in the catalog
+    bucket: str
+    s3_endpoint: str
+    s3_access_key: str
+    s3_secret_key: str
+    s3_region: str
+    trino_url: str
+
+    @property
+    def location(self) -> str:
+        """Where tables live; the catalog only accepts locations under it."""
+        return f"s3://{self.bucket}/warehouse"
+
+
+@dataclass(frozen=True)
 class Settings:
     database_url: str | URL
     secret_key: str
@@ -47,6 +69,7 @@ class Settings:
     max_parallel_runs: int = 2
     timezone: str = "Asia/Ho_Chi_Minh"
     public_url: str = ""
+    lakehouse: Lakehouse | None = None
 
     @property
     def tz(self) -> ZoneInfo:
@@ -75,6 +98,7 @@ class Settings:
             max_parallel_runs=_int(env, "RUNTIME_MAX_PARALLEL_RUNS", 2, 1, 16),
             timezone=_timezone(env.get("RUNTIME_TIMEZONE") or "Asia/Ho_Chi_Minh"),
             public_url=_public_url(env.get("RUNTIME_PUBLIC_URL", "")),
+            lakehouse=_lakehouse(env),
         )
 
 
@@ -117,6 +141,29 @@ def _public_url(raw: str) -> str:
             or parts.fragment:
         raise SettingsError("RUNTIME_PUBLIC_URL must look like https://data.example.com")
     return url
+
+
+def _lakehouse(env: dict[str, str]) -> Lakehouse | None:
+    """Configured when RUNTIME_LAKEHOUSE_CATALOG_URL is set (deploy/compose.yaml sets it)."""
+    catalog = env.get("RUNTIME_LAKEHOUSE_CATALOG_URL", "").rstrip("/")
+    if not catalog:
+        return None
+    names = {k: _required(env, f"RUNTIME_LAKEHOUSE_{k}") for k in
+             ("S3_ENDPOINT", "S3_ACCESS_KEY", "S3_SECRET_KEY", "TRINO_URL")}
+    for key in ("RUNTIME_LAKEHOUSE_CATALOG_URL", "RUNTIME_LAKEHOUSE_S3_ENDPOINT",
+                "RUNTIME_LAKEHOUSE_TRINO_URL"):
+        if urlsplit(env[key]).scheme not in ("http", "https"):
+            raise SettingsError(f"{key} must be an http(s) URL")
+    bucket = env.get("RUNTIME_LAKEHOUSE_BUCKET", "lakehouse")
+    warehouse = env.get("RUNTIME_LAKEHOUSE_WAREHOUSE", "lakehouse")
+    for key, value in (("BUCKET", bucket), ("WAREHOUSE", warehouse)):
+        if not re.match(r"^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$", value):
+            raise SettingsError(f"RUNTIME_LAKEHOUSE_{key} must be 3-63 characters: a-z, 0-9, -")
+    return Lakehouse(catalog_url=catalog, warehouse=warehouse, bucket=bucket,
+                     s3_endpoint=names["S3_ENDPOINT"].rstrip("/"),
+                     s3_access_key=names["S3_ACCESS_KEY"], s3_secret_key=names["S3_SECRET_KEY"],
+                     s3_region=env.get("RUNTIME_LAKEHOUSE_S3_REGION", "us-east-1"),
+                     trino_url=names["TRINO_URL"].rstrip("/"))
 
 
 def _platform_db(env: dict[str, str]) -> PlatformDb | None:

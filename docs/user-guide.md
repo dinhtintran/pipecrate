@@ -4,7 +4,7 @@ How to use PipeCrate once it is installed (see the README). Version 0.1.0 provid
 
 - sign-in;
 - **Sources**: PostgreSQL and MySQL/MariaDB;
-- **Destinations**: PostgreSQL;
+- **Destinations**: the built-in Lakehouse (default), or PostgreSQL;
 - **Connections**: pick tables, how each one syncs, and when it runs;
 - **Runs**: Run now, full reload, cancel, run history with row counts and logs;
 - **Notifications**: email, Slack or Telegram when a connection fails.
@@ -28,8 +28,24 @@ sign-in.
 
 ## Destinations
 
-A destination is where connections load data. PostgreSQL is available now; BigQuery,
-ClickHouse, SQL Server and S3 are listed as coming soon.
+A destination is where connections load data.
+
+### Lakehouse (default)
+
+PipeCrate creates a destination named **Lakehouse** on first start. Pick it for new
+connections.
+
+- Tables are stored as Apache Iceberg tables in the platform's own storage. They are
+  queried with SQL through Trino; a SQL editor in the app comes next.
+- The only setting is the **schema** (default `raw`).
+- Upsert tables are first written to a hidden staging table (`_pc_stage_<table>`), then
+  merged by primary key. A column added in the source appears in the lakehouse table on
+  the next run.
+- The connection test checks that the lakehouse catalog and the SQL engine answer.
+
+### PostgreSQL
+
+BigQuery, ClickHouse, SQL Server and S3 are listed as coming soon.
 
 - **This platform's PostgreSQL**: one click, no password. It loads into the bundled
   `analytics` database. No credentials are stored: the app uses the platform's admin role

@@ -6,19 +6,22 @@ install gives a business one place to bring its data together, query it and act 
 - **Sources and connections:** copy tables from databases (and later apps) on a schedule,
   with no code.
 - **Runs:** history, logs, cancelling, and failure messages by email, Slack or Telegram.
-- **Next:** a shared lakehouse, a SQL editor, notebooks, SQL transformations and
-  dashboards. See the roadmap in [docs/architecture.md](docs/architecture.md).
+- **Lakehouse:** loaded tables land as Apache Iceberg tables in built-in storage
+  (SeaweedFS, Lakekeeper catalog), queryable with SQL through Trino.
+- **Next:** a SQL editor, notebooks, SQL transformations and dashboards. See the roadmap
+  in [docs/architecture.md](docs/architecture.md).
 
 People who do not write code use forms. People who know SQL or Python use the SQL editor
 and notebooks on the same data.
 
-> **Status: early (v0.1).** Sources (PostgreSQL, MySQL), a PostgreSQL warehouse,
-> connections, schedules, run history and notifications work. The lakehouse, SQL editor,
-> notebooks and dashboards are being built.
+> **Status: early (v0.1).** Sources (PostgreSQL, MySQL), the lakehouse (and PostgreSQL)
+> as destinations, connections, schedules, run history and notifications work. The SQL
+> editor, notebooks and dashboards are being built.
 
 ## Install
 
-Needs Docker Engine with the Compose plugin (v2.20+).
+Needs Docker Engine with the Compose plugin (v2.20+), and about 4 GB of memory for
+Docker (the SQL engine takes 2 GB; see `TRINO_MEMORY`).
 
 ```bash
 ./deploy/install.sh

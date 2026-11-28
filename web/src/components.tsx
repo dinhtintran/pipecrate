@@ -3,6 +3,7 @@ import type { Connector, RunInfo, RunStatus, TestOutcome } from "./api";
 
 const MARKS: Record<string, { mark: string; tone: string }> = {
   postgres: { mark: "PG", tone: "blue" },
+  lakehouse: { mark: "LH", tone: "teal" },
   bigquery: { mark: "BQ", tone: "teal" },
   clickhouse: { mark: "CH", tone: "amber" },
   sqlserver: { mark: "MS", tone: "rose" },

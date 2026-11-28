@@ -108,42 +108,97 @@ def _load(plan: dict, src_type, dst_type, settings: Settings) -> dict[str, int]:
     prefix = config.get("tablePrefix", "")
     src_kind, src_config, src_secret, src_name = plan["source"]
     dst_kind, dst_config, dst_secret, dst_name = plan["destination"]
+    lake = settings.lakehouse if dst_kind == "lakehouse" else None
+    if dst_kind == "lakehouse" and lake is None:
+        raise RuntimeError("This platform has no lakehouse configured.")
     log.info("Connection %r: %s -> %s, %d table%s%s", plan["name"], src_name, dst_name,
              len(tables), "" if len(tables) == 1 else "s",
              " (full reload: tables are dropped and loaded again)" if plan["full_reload"]
              else "")
 
     engine = src_type.engine(src_config, src_secret)
+    name = pipeline_name(plan["connection"])
     try:
         source = sql_database(credentials=engine, schema=config["schema"],
                               table_names=[t["name"] for t in tables])
         for table in tables:
-            resource = source.resources[table["name"]]
-            hints: dict = {"table_name": f"{prefix}{table['name']}"}
-            if table["mode"] == "full":
-                hints["write_disposition"] = "replace"
-            else:
-                hints["write_disposition"] = table["mode"]  # append | merge
-                hints["incremental"] = dlt.sources.incremental(table["cursor"])
-            resource.apply_hints(**hints)
-            log.info("  %s -> %s (%s%s)", table["name"], hints["table_name"], table["mode"],
+            hints = _hints(table, prefix, lake is not None)
+            source.resources[table["name"]].apply_hints(**hints)
+            log.info("  %s -> %s (%s%s)", table["name"], prefix + table["name"], table["mode"],
                      f", cursor {table['cursor']}" if table.get("cursor") else "")
 
-        credentials, dataset = dst_type.dlt_target(dst_config, dst_secret, settings)
+        if lake is not None:
+            from pipecrate.lakehouse import dlt_destination, ensure_warehouse
+
+            ensure_warehouse(lake)
+            destination, dataset = dlt_destination(lake), dst_config["schema"]
+        else:
+            credentials, dataset = dst_type.dlt_target(dst_config, dst_secret, settings)
+            destination = dlt.destinations.postgres(credentials=credentials)
         with tempfile.TemporaryDirectory(prefix="pipecrate-dlt-") as workdir:
-            pipeline = dlt.pipeline(pipeline_name=pipeline_name(plan["connection"]),
-                                    destination=dlt.destinations.postgres(credentials=credentials),
+            pipeline = dlt.pipeline(pipeline_name=name, destination=destination,
                                     dataset_name=dataset, pipelines_dir=workdir)
-            info = pipeline.run(source, schema=dlt.Schema(pipeline_name(plan["connection"])),
+            info = pipeline.run(source, schema=dlt.Schema(name),
                                 refresh="drop_sources" if plan["full_reload"] else None)
             if info.has_failed_jobs:
                 raise RuntimeError("some tables failed to load; see the log above")
-            counts = pipeline.last_trace.last_normalize_info.row_counts
+            counts = dict(pipeline.last_trace.last_normalize_info.row_counts)
+            schema = pipeline.default_schema
+            if lake is not None:
+                counts = _merge_into_lakehouse(lake, schema, dataset, tables, prefix, counts,
+                                               plan["full_reload"])
     finally:
         engine.dispose()
     loaded = {f"{prefix}{t['name']}": 0 for t in tables}  # unchanged tables show 0
     loaded.update({t: n for t, n in counts.items() if not t.startswith("_dlt")})
     return loaded
+
+
+def _hints(table: dict, prefix: str, lakehouse: bool) -> dict:
+    import dlt
+
+    target = f"{prefix}{table['name']}"
+    if table["mode"] == "full":
+        hints: dict = {"table_name": target, "write_disposition": "replace"}
+    elif table["mode"] == "merge" and lakehouse:
+        # Staged by dlt, merged by Trino (see lakehouse.py).
+        from pipecrate.lakehouse import staging_table
+
+        hints = {"table_name": staging_table(target), "write_disposition": "append"}
+    else:
+        hints = {"table_name": target, "write_disposition": table["mode"]}  # append | merge
+    if table["mode"] != "full":
+        hints["incremental"] = dlt.sources.incremental(table["cursor"])
+    if lakehouse:
+        hints["table_format"] = "iceberg"
+    return hints
+
+
+def _merge_into_lakehouse(lake, schema, dataset: str, tables: list[dict], prefix: str,
+                          counts: dict[str, int], full_reload: bool) -> dict[str, int]:
+    """Run Trino merges for upsert tables; report their rows under the target's name."""
+    from pipecrate.lakehouse import Merge, Trino, merge_staged, staging_table
+
+    naming = schema.naming
+    merges = [t for t in tables if t["mode"] == "merge"]
+    if not merges:
+        return counts
+    trino = Trino(lake)
+    for table in merges:
+        target = naming.normalize_table_identifier(f"{prefix}{table['name']}")
+        staging = naming.normalize_table_identifier(staging_table(f"{prefix}{table['name']}"))
+        columns = schema.get_table(staging)["columns"] if staging in schema.tables else {}
+        keys = [c for c, spec in columns.items() if spec.get("primary_key")]
+        if not keys:
+            raise RuntimeError(f"table {table['name']}: Upsert needs a primary key in the "
+                               "source; choose Append or Replace instead")
+        merged = merge_staged(trino, dataset, Merge(target, keys,
+                                                     naming.normalize_identifier(
+                                                         table["cursor"])), full_reload)
+        log.info("  merged %d row%s into %s", merged, "" if merged == 1 else "s", target)
+        counts.pop(staging, None)
+        counts[target] = merged
+    return counts
 
 
 def _root_message(exc: BaseException) -> str:

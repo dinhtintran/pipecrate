@@ -37,13 +37,16 @@ UPCOMING = [
 
 
 def registry() -> dict[str, DestinationType]:
+    from pipecrate.destinations.lakehouse import LakehouseDestination
     from pipecrate.destinations.postgres import PostgresDestination
 
-    return {t.id: t for t in (PostgresDestination(),)}
+    return {t.id: t for t in (LakehouseDestination(), PostgresDestination())}
 
 
 def catalog(settings: Settings) -> dict:
-    types = [{"id": t.id, "title": t.title, "description": t.description, "available": True,
+    # The lakehouse is offered only when the platform runs one.
+    types = [{"id": t.id, "title": t.title, "description": t.description,
+              "available": t.id != "lakehouse" or settings.lakehouse is not None,
               "fields": [asdict(f) for f in t.fields]} for t in registry().values()]
     types += [{**u, "available": False, "fields": []} for u in UPCOMING]
     platform = settings.platform_db

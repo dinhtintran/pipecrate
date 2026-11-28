@@ -364,12 +364,55 @@ open-source components.
   - F4: transformations
   - F5: dashboards
 
+## D-022: The lakehouse: SeaweedFS + Iceberg (Lakekeeper) + Trino (Accepted, 2026-11-28)
+
+**Components**, all OSI-licensed and inside the platform:
+
+| Part | Component | License |
+|---|---|---|
+| Storage | SeaweedFS 4.52, S3 API, bucket `lakehouse` | Apache-2.0 |
+| Iceberg REST catalog | Lakekeeper v0.15.1, metadata in the bundled PostgreSQL | Apache-2.0 |
+| SQL engine | Trino 484, catalog `lakehouse` | Apache-2.0 |
+| Writing | dlt 1.32 filesystem destination with `table_format="iceberg"` (pyiceberg 0.12) | Apache-2.0 |
+
+**Catalog settings:**
+- STS and remote signing are off: SeaweedFS has no STS, and remote signing caused
+  intermittent 403s. Engines use the platform's own S3 keys.
+- The catalog accepts table locations only under the warehouse prefix
+  (`s3://lakehouse/warehouse`), so dlt's `bucket_url` lives there.
+- The app bootstraps the catalog and creates the warehouse when needed. This is
+  idempotent and runs before each lakehouse load and each destination test.
+- The app creates a **Lakehouse** destination on first start, so new users can pick it
+  without setting anything up.
+
+**Load modes** (verified in a spike, then in `tests/integration/test_lakehouse.py`):
+
+| Mode | How |
+|---|---|
+| Replace | dlt replaces the Iceberg table |
+| Append | dlt appends, incremental on the cursor |
+| Upsert | dlt appends new and changed rows to `_pc_stage_<table>` (incremental). Trino then adds any new columns, merges by primary key keeping the newest cursor value, and empties the staging table |
+
+Rejected alternatives for Upsert:
+- **pyiceberg's upsert (dlt's `merge`):** fails as soon as the source adds a column. Its
+  scan of older files lacks the new column.
+- **Staging with `replace`:** dlt then reads the whole source table every run.
+
+**Full reload:** dlt drops its own tables. The app drops the merge target, then everything
+is loaded again.
+
+**Security and resources:**
+- None of the lakehouse services publish ports. Lakekeeper and Trino have no sign-in yet,
+  so they must stay on the internal network until F2 puts access behind the app.
+- Trino's container is limited by `TRINO_MEMORY` (default 2 GB). Its JVM uses 80% of
+  that.
+
 ## Open risks and questions
 
 | Topic | Status / next action |
 |---|---|
 | License | Not chosen. Needed before a public release. |
-| dlt → Iceberg | F1 depends on dlt writing Iceberg tables through a REST catalog on S3-compatible storage. Spike before building. |
-| Iceberg catalog | Candidates: Lakekeeper, Apache Polaris (both Apache-2.0). Pick by the spike and by Trino support. |
+| Lakehouse access | Lakekeeper and Trino run without authentication on the internal network. Add access control before exposing either (F2 and later). |
+| pyiceberg upsert | Revisit dlt's native Iceberg merge when pyiceberg handles added columns; Trino MERGE works meanwhile (D-022). |
 | Notebooks | JupyterLab with sign-in through the app, or notebooks built into the app. Decide at F3. |
 | Resource pressure | Trino and Superset are heavy. Measure memory before choosing defaults; document the minimum machine. |

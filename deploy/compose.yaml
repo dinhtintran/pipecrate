@@ -5,7 +5,8 @@ name: pipecrate
 
 services:
   postgres:
-    # Metadata of the app (database "pipecrate") and the built-in warehouse ("analytics").
+    # Metadata of the app ("pipecrate") and the lakehouse catalog ("lakekeeper"), and a
+    # PostgreSQL warehouse ("analytics").
     image: postgres:18.6-alpine
     restart: unless-stopped
     entrypoint: ["/bin/sh", "-ec"]
@@ -20,7 +21,7 @@ services:
           sleep 1
         done
         export PGPASSWORD="$$POSTGRES_PASSWORD"
-        for db in pipecrate analytics; do
+        for db in pipecrate lakekeeper analytics; do
           exists=$$(psql -h 127.0.0.1 -U "$$POSTGRES_USER" -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname = '$$db'")
           if [ -z "$$exists" ]; then
             psql -h 127.0.0.1 -U "$$POSTGRES_USER" -d postgres -v ON_ERROR_STOP=1 -qc "CREATE DATABASE \"$$db\""
@@ -66,11 +67,109 @@ services:
       RUNTIME_SECURE_COOKIES: ${PIPECRATE_SECURE_COOKIES:-false}
       RUNTIME_TIMEZONE: ${PIPECRATE_TIMEZONE:-Asia/Ho_Chi_Minh}
       RUNTIME_PUBLIC_URL: ${PIPECRATE_PUBLIC_URL:-}
+      RUNTIME_LAKEHOUSE_CATALOG_URL: http://lakekeeper:8181
+      RUNTIME_LAKEHOUSE_WAREHOUSE: lakehouse
+      RUNTIME_LAKEHOUSE_BUCKET: lakehouse
+      RUNTIME_LAKEHOUSE_S3_ENDPOINT: http://seaweedfs:8333
+      RUNTIME_LAKEHOUSE_S3_ACCESS_KEY: ${S3_ACCESS_KEY:?set S3_ACCESS_KEY in deploy/.env (run deploy/install.sh)}
+      RUNTIME_LAKEHOUSE_S3_SECRET_KEY: ${S3_SECRET_KEY:?set S3_SECRET_KEY in deploy/.env (run deploy/install.sh)}
+      RUNTIME_LAKEHOUSE_TRINO_URL: http://trino:8080
     ports:
       - ${PIPECRATE_BIND:-127.0.0.1}:${PIPECRATE_PORT:-8070}:8000
     depends_on:
       postgres:
         condition: service_healthy
+      lakekeeper:
+        condition: service_healthy
+      trino:
+        condition: service_healthy
+
+  # -- Lakehouse: S3 storage, Iceberg REST catalog, SQL engine. Internal only: no ports are
+  # published, and the catalog and Trino have no sign-in of their own yet.
+  seaweedfs:
+    image: chrislusf/seaweedfs:4.52
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "-ec"]
+    # Keys come from .env and are written to a container-private file. The bucket is
+    # created when missing; /tmp/ready tells the health check it exists.
+    command:
+      - |
+        umask 077
+        rm -f /tmp/ready
+        printf '{"identities":[{"name":"pipecrate","credentials":[{"accessKey":"%s","secretKey":"%s"}],"actions":["Admin","Read","Write","List","Tagging"]}]}' "$$S3_ACCESS_KEY" "$$S3_SECRET_KEY" > /tmp/s3.json
+        weed server -dir=/data -s3 -s3.port=8333 -s3.config=/tmp/s3.json -s3.iam=false &
+        pid=$$!
+        trap 'kill -TERM $$pid; wait $$pid; exit 0' TERM INT
+        until wget -q -O /dev/null http://127.0.0.1:8333/healthz; do
+          kill -0 $$pid 2>/dev/null || exit 1
+          sleep 1
+        done
+        until echo s3.bucket.list | weed shell -master=127.0.0.1:9333 2>&1 | grep -qE "^[[:space:]]+lakehouse[[:space:]]"; do
+          echo "s3.bucket.create -name lakehouse" | weed shell -master=127.0.0.1:9333 >/dev/null 2>&1
+          sleep 1
+        done
+        touch /tmp/ready
+        wait $$pid
+    environment:
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:?set S3_ACCESS_KEY in deploy/.env (run deploy/install.sh)}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:?set S3_SECRET_KEY in deploy/.env (run deploy/install.sh)}
+    volumes:
+      - seaweedfs-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "test -f /tmp/ready && wget -q -O /dev/null http://127.0.0.1:8333/healthz"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+
+  lakekeeper-migrate:
+    image: quay.io/lakekeeper/catalog:v0.15.1
+    command: ["migrate"]
+    restart: "no"
+    environment: &lakekeeper-env
+      LAKEKEEPER__PG_DATABASE_URL_READ: postgresql://pipecrate:${POSTGRES_PASSWORD}@postgres:5432/lakekeeper
+      LAKEKEEPER__PG_DATABASE_URL_WRITE: postgresql://pipecrate:${POSTGRES_PASSWORD}@postgres:5432/lakekeeper
+      LAKEKEEPER__PG_ENCRYPTION_KEY: ${LAKEKEEPER_ENCRYPTION_KEY:?set LAKEKEEPER_ENCRYPTION_KEY in deploy/.env (run deploy/install.sh)}
+      RUST_LOG: info
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  lakekeeper:
+    image: quay.io/lakekeeper/catalog:v0.15.1
+    command: ["serve"]
+    restart: unless-stopped
+    environment: *lakekeeper-env
+    healthcheck:
+      test: ["CMD", "/home/nonroot/lakekeeper", "healthcheck"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    depends_on:
+      lakekeeper-migrate:
+        condition: service_completed_successfully
+      seaweedfs:
+        condition: service_healthy
+
+  trino:
+    image: trinodb/trino:484
+    restart: unless-stopped
+    # The JVM takes 80% of the container's memory.
+    mem_limit: ${TRINO_MEMORY:-2g}
+    environment:
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:?set S3_ACCESS_KEY in deploy/.env (run deploy/install.sh)}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:?set S3_SECRET_KEY in deploy/.env (run deploy/install.sh)}
+    volumes:
+      - ./trino/lakehouse.properties:/etc/trino/catalog/lakehouse.properties:ro
+    healthcheck:
+      test: ["CMD-SHELL", "/usr/lib/trino/bin/health-check"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+      start_period: 30s
+    depends_on:
+      lakekeeper:
+        condition: service_healthy
 
 volumes:
   postgres-data: {}
+  seaweedfs-data: {}

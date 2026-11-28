@@ -11,7 +11,8 @@ dependencies = [
     "alembic>=1.13,<2",
     "psycopg[binary]>=3.2,<4",
     "cryptography>=43,<47",
-    "dlt[postgres]>=1.10,<2",
+    "dlt[postgres,pyiceberg,s3]>=1.32,<2",
+    "trino>=0.330,<1",
     "pymysql>=1.1,<2",
     "tzdata>=2024.1",
 ]

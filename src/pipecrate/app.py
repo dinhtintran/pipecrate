@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 from pipecrate import __version__, auth
 from pipecrate.db import Database, User
 from pipecrate.deps import COOKIE, CurrentUser
+from pipecrate.destinations.lakehouse import ensure_default as ensure_default_lakehouse
 from pipecrate.notifier import Notifier
 from pipecrate.routes import channels, connections, runs
 from pipecrate.routes.connectors import CHANNELS, DESTINATIONS, SOURCES, make_router
@@ -62,6 +63,7 @@ def create_app(settings: Settings, database: Database | None = None,
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         # Runs start only in a served app (not in plain TestClient use without `with`).
+        ensure_default_lakehouse(db, settings)
         runner.start()
         try:
             yield

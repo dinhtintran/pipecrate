@@ -29,7 +29,8 @@ def login(base: str, password: str) -> httpx.Client:
 def test_install_signs_in_and_keeps_users_across_restarts(stack):
     stack.up()
     base = stack.url
-    assert stack.health() == {"postgres": "healthy", "pipecrate": "healthy"}
+    assert stack.health() == {service: "healthy" for service in (
+        "postgres", "seaweedfs", "lakekeeper", "trino", "pipecrate")}
 
     health = httpx.get(f"{base}/api/health").json()
     assert health["status"] == "ok" and health["database"] is True
@@ -95,6 +96,7 @@ def test_destinations_against_a_real_postgres(stack):
     assert reader["checks"][0]["ok"] is True
     assert "cannot create it" in reader["checks"][1]["detail"]
 
+    # The Lakehouse destination is created on first start; the others were tested on save.
     listed = client.get("/api/destinations").json()
-    assert [d["name"] for d in listed] == ["Manual", "Platform warehouse"]
-    assert all(d["lastTest"]["ok"] for d in listed)
+    assert [d["name"] for d in listed] == ["Lakehouse", "Manual", "Platform warehouse"]
+    assert all(d["lastTest"]["ok"] for d in listed[1:])
