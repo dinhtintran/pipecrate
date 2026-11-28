@@ -3,6 +3,9 @@
 Short ADRs. Status values: **Accepted** (implemented), **Proposed** (direction, not built),
 **Open** (needs a decision). Date format: YYYY-MM-DD.
 
+D-001 to D-014 describe the project generator ("factory"), which D-021 removed. They are
+kept as history; the code is under the Git tag `factory-final-m4`.
+
 ## D-001: Single Python package, data directories at the repo root (Accepted, 2026-11-17)
 
 The context doc proposes `packages/core`, `cli/`, `apps/api`. We use one installable
@@ -322,15 +325,51 @@ bot). Lark was dropped at the user's request.
   error.
 - **Links:** set `config.publicUrl` and messages link to the run.
 
+## D-021: One platform like Microsoft Fabric; the project generator is removed (Accepted, 2026-11-28)
 
+The work had spread over two products: a factory that generates a Compose project from
+chosen modules, and the app that runs inside it. PipeCrate is now one product: a single
+installed platform with one UI, in the spirit of Microsoft Fabric, built only on
+open-source components.
+
+- **Removed:**
+  - the factory: spec, registry, resolver, generator, planner, lockfile, CLI and local
+    API;
+  - its onboarding wizard (`apps/web`);
+  - the module catalog and the project templates.
+
+  Git tags `factory-final` (before M4) and `factory-final-m4` keep them. The user called
+  this "for now"; nothing in the new design depends on it.
+- **Kept:** the app (M1–M4), moved to the repository root.
+  - Its package is renamed from `pipecrate_runtime` to `pipecrate`, and its metadata
+    database from `pipecrate_runtime` to `pipecrate`.
+  - The credential key-derivation label stays `pipecrate-runtime/...`, so stored
+    credentials remain readable.
+  - Environment variable names inside the container keep their `RUNTIME_` prefix.
+- **Install:** `deploy/compose.yaml` is the whole platform. `deploy/install.sh`:
+  - creates `deploy/.env` with generated passwords;
+  - appends settings added by later versions;
+  - runs `docker compose up --build --wait`.
+
+  User-facing settings are `PIPECRATE_*` variables.
+- **Users:** non-technical users get forms (as with Elton); technical users get a SQL
+  editor and notebooks on the same data.
+- **Licenses:** only OSI-approved licenses. Source-available ones are out, for example
+  Redpanda (BSL) and Airbyte's ELv2 parts. MinIO is also avoided: it no longer publishes
+  official images.
+- **Roadmap:** see architecture.md.
+  - F1: lakehouse
+  - F2: SQL editor
+  - F3: notebooks
+  - F4: transformations
+  - F5: dashboards
+
+## Open risks and questions
 
 | Topic | Status / next action |
 |---|---|
 | License | Not chosen. Needed before a public release. |
-| Iceberg catalog | Polaris is a candidate. Verify against Trino 484 and the chosen Spark and Iceberg versions before building the module. Alternatives: Nessie, JDBC catalog. |
-| Airbyte on Compose | Current Airbyte installs via `abctl` (kind-based), not plain Compose. Likely `external` mode first. Validate before building anything. |
-| Ingestion | Superseded by D-018 (dlt inside the app) and D-019 (which sources). |
-| dbt adapter | Needs a SQL target: `dbt-trino` or Spark-based. Decide together with the Spark runtime model. |
-| Airflow footprint | Pick a minimal executor. Metadata DB: the implicit Postgres provider (D-014). |
-| Resource pressure | The full reference stack is heavy. `resources.memoryMb` estimates exist; add a preflight check against Docker's memory limit. |
-| Conditional files | `spec.files` has no `when` yet. Needed once Trino generates an `iceberg` catalog file. |
+| dlt → Iceberg | F1 depends on dlt writing Iceberg tables through a REST catalog on S3-compatible storage. Spike before building. |
+| Iceberg catalog | Candidates: Lakekeeper, Apache Polaris (both Apache-2.0). Pick by the spike and by Trino support. |
+| Notebooks | JupyterLab with sign-in through the app, or notebooks built into the app. Decide at F3. |
+| Resource pressure | Trino and Superset are heavy. Measure memory before choosing defaults; document the minimum machine. |

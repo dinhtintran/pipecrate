@@ -1,4 +1,0 @@
-# `image` has no default on purpose; see module.yaml maturityNote.
-ports:
-  api: 9000
-  console: 9001

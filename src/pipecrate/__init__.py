@@ -1,4 +1,3 @@
-"""PipeCrate: a modular data engineering project factory."""
+"""PipeCrate: a self-hosted data platform built on open-source components."""
 
 __version__ = "0.1.0"
-API_VERSION = "pipecrate.io/v1alpha1"

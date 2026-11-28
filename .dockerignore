@@ -1,0 +1,10 @@
+# The build context is the repository root: send only what the image needs.
+*
+!pyproject.toml
+!README.md
+!src/
+!web/
+web/node_modules
+web/dist
+**/__pycache__
+**/*.pyc
