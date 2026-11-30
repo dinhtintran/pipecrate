@@ -149,6 +149,43 @@ export interface ConnectionInput {
   schedule: Schedule;
 }
 
+export type VizType = "bar" | "line" | "area" | "pie" | "table" | "kpi" | "text";
+export type Aggregate = "sum" | "avg" | "min" | "max" | "count" | "count_distinct";
+export interface Measure { agg: Aggregate; column?: string | null }
+export interface TileSource {
+  mode: "table" | "sql";
+  schema?: string;
+  table?: string;
+  x?: string | null;
+  bucket?: "day" | "week" | "month" | "quarter" | "year" | null;
+  series?: string | null;
+  measures?: Measure[];
+  columns?: string[];
+  sort?: "x" | "value_desc";
+  limit?: number;
+  sql?: string;
+}
+export interface Viz { type: VizType; stacked?: boolean; format?: "number" | "percent"; text?: string }
+export interface Tile {
+  id: number;
+  title: string;
+  source: TileSource | null;
+  viz: Viz;
+  width: 3 | 4 | 6 | 8 | 12;
+  position: number;
+}
+export interface TileInput { title: string; source: TileSource | null; viz: Viz; width: number }
+export interface DashboardSummary {
+  id: number;
+  name: string;
+  description: string;
+  tileCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+export interface DashboardInfo extends DashboardSummary { tiles: Tile[] }
+export interface TileData extends SqlResult { sql: string; cachedAt?: string }
+
 export type TransformMode = "overwrite" | "append" | "merge";
 
 export interface TransformationInfo {
@@ -321,6 +358,25 @@ export const api = {
   cancelRun: (id: number) => request<RunInfo>("POST", `/api/runs/${id}/cancel`),
   pause: (id: number) => request<ConnectionInfo>("POST", `/api/connections/${id}/pause`),
   resume: (id: number) => request<ConnectionInfo>("POST", `/api/connections/${id}/resume`),
+  dashboards: () => request<DashboardSummary[]>("GET", "/api/dashboards"),
+  dashboard: (id: number) => request<DashboardInfo>("GET", `/api/dashboards/${id}`),
+  createDashboard: (body: { name: string; description?: string }) =>
+    request<DashboardInfo>("POST", "/api/dashboards", body),
+  updateDashboard: (id: number, body: { name: string; description: string }) =>
+    request<DashboardInfo>("PUT", `/api/dashboards/${id}`, body),
+  deleteDashboard: (id: number) => request<void>("DELETE", `/api/dashboards/${id}`),
+  addTile: (id: number, body: TileInput) =>
+    request<Tile>("POST", `/api/dashboards/${id}/tiles`, body),
+  updateTile: (id: number, tileId: number, body: TileInput) =>
+    request<Tile>("PUT", `/api/dashboards/${id}/tiles/${tileId}`, body),
+  deleteTile: (id: number, tileId: number) =>
+    request<void>("DELETE", `/api/dashboards/${id}/tiles/${tileId}`),
+  orderTiles: (id: number, tiles: { id: number; width?: number }[]) =>
+    request<DashboardInfo>("PUT", `/api/dashboards/${id}/order`, { tiles }),
+  tileData: (id: number, tileId: number, refresh = false) =>
+    request<TileData>("GET", `/api/dashboards/${id}/tiles/${tileId}/data${refresh ? "?refresh=true" : ""}`),
+  previewTile: (source: TileSource, viz: Viz) =>
+    request<TileData>("POST", "/api/tiles/preview", { source, viz }),
   transformations: () => request<TransformationInfo[]>("GET", "/api/transformations"),
   transformation: (id: number) =>
     request<TransformationInfo>("GET", `/api/transformations/${id}`),

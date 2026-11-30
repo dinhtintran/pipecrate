@@ -13,14 +13,17 @@ install gives a business one place to bring its data together, query it and act 
   and charts kept next to the code.
 - **Transformations:** a SQL query whose result is saved as a new table, run on demand, on a
   schedule, or after a connection loads.
-- **Next:** dashboards. See the roadmap in [docs/architecture.md](docs/architecture.md).
+- **Dashboards:** charts, numbers and tables from lakehouse tables on one page, updated when
+  new data arrives.
+- **Next:** more users and roles, and more sources. See the roadmap in
+  [docs/architecture.md](docs/architecture.md).
 
 People who do not write code use forms. People who know SQL or Python use the SQL editor
 and notebooks on the same data.
 
 > **Status: early (v0.1).** Sources (PostgreSQL, MySQL), the lakehouse (and PostgreSQL)
 > as destinations, connections, schedules, run history, notifications, the SQL editor,
-> notebooks and transformations work. Dashboards are being built.
+> notebooks, transformations and dashboards work.
 
 ## Install
 

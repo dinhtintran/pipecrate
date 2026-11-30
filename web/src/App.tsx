@@ -1,5 +1,5 @@
 import {
-  BellSimple, ClockCounterClockwise, Database, FlowArrow, Function, type Icon, List, Notebook,
+  BellSimple, ChartBar, ClockCounterClockwise, Database, FlowArrow, Function, type Icon, List, Notebook,
   SidebarSimple, SignOut, SquaresFour, TerminalWindow, TrayArrowDown, X,
 } from "@phosphor-icons/react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -10,6 +10,8 @@ import { ConnectionEditor } from "./pages/connections/ConnectionEditor";
 import { ConnectionDetail, ConnectionList } from "./pages/connections/ConnectionPages";
 import { ConnectorEditor } from "./pages/connectors/ConnectorEditor";
 import { ConnectorList, ConnectorPicker } from "./pages/connectors/ConnectorList";
+import { DashboardList, DashboardPage } from "./pages/dashboards/DashboardPages";
+import { TileEditor } from "./pages/dashboards/TileEditor";
 import { Login } from "./pages/Login";
 import { NotebookList } from "./pages/notebooks/NotebookList";
 import { NotebookPage } from "./pages/notebooks/NotebookPage";
@@ -24,7 +26,10 @@ type NavItem = { id: string; label: string; icon: Icon };
 
 /** Grouped by the flow of work: bring data in, shape and explore it, then watch it. */
 const NAV: { label: string | null; items: NavItem[] }[] = [
-  { label: null, items: [{ id: "overview", label: "Overview", icon: SquaresFour }] },
+  { label: null, items: [
+    { id: "overview", label: "Overview", icon: SquaresFour },
+    { id: "dashboards", label: "Dashboards", icon: ChartBar },
+  ] },
   { label: "Ingest", items: [
     { id: "connections", label: "Connections", icon: FlowArrow },
     { id: "sources", label: "Sources", icon: Database },
@@ -81,7 +86,7 @@ export function App() {
   if (user === undefined) return <div className="loading" aria-busy="true">Loading…</div>;
   if (user === null) return <Login onSignedIn={setUser} />;
 
-  const [top, sub, extra] = route.split("/");
+  const [top, sub, extra, more] = route.split("/");
   return (
     <div className={`shell${compact ? " compact-nav" : ""}${menuOpen ? " menu-open" : ""}`}
          onKeyDown={(event) => {
@@ -141,13 +146,14 @@ export function App() {
           ))}
         </nav>
       </aside>
-      <main ref={workspace} className="main" tabIndex={-1}>{page(top, sub, extra, user, setUser)}</main>
+      <main ref={workspace} className="main" tabIndex={-1}>{page(top, sub, extra, user, setUser, more)}</main>
     </div>
   );
 }
 
 function page(top: string, sub: string | undefined, extra: string | undefined, user: User,
-              setUser: (u: User) => void) {
+              setUser: (u: User) => void,
+              more?: string) {
   switch (top) {
     case "account":
       return <Account user={user} onChanged={setUser} />;
@@ -168,6 +174,14 @@ function page(top: string, sub: string | undefined, extra: string | undefined, u
       if (id && extra === "edit") return <TransformationEditor key={`edit-${id}`} id={id} />;
       if (id) return <TransformationDetail key={id} id={id} />;
       return <TransformationList />;
+    }
+    case "dashboards": {
+      const id = toId(sub);
+      if (id && extra === "tiles") {
+        const tile = toId(more);
+        return <TileEditor key={`${id}-${more}`} dashboardId={id} tileId={tile ?? undefined} />;
+      }
+      return id ? <DashboardPage key={id} id={id} /> : <DashboardList />;
     }
     case "sql": {
       const id = toId(sub);

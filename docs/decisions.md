@@ -538,6 +538,43 @@ transformations, data tests, and table names without their schema (queries name 
 - Replace overwrites a table of the same name even if something else created it. Targets
   are limited to schemas that connections do not use, which keeps loaded data safe.
 
+## D-026: Dashboards built into the app, not Apache Superset (Accepted, 2026-11-30)
+
+**Decision:** dashboards are part of the app (`/api/dashboards`, pages `#/dashboards`). This
+replaces the Superset plan of D-021. The user chose it on 2026-11-30 for the same reasons as
+D-024: one UI and one sign-in, simple forms for people who do not write code, and no extra
+service (Superset would add about 1.5 to 2 GB of memory next to Trino and the notebooks).
+Superset can still come later as an option for power users.
+
+**Model:** a dashboard is a named page of tiles (`dashboards`, `dashboard_tiles`). A tile has:
+- a **source**: a table described by a form (x column, optional date grouping, optional
+  split column, up to six values such as sum of a column), or SQL written by hand;
+- a **viz**: bar, line, area, pie, table, number (KPI) or text;
+- a width (a quarter, third, half, two thirds or all of a 12-column grid) and a position.
+
+**Queries:**
+- Form sources become SQL in `charts.py`. Only quoted identifiers and two checked words (the
+  date grouping and the calculation) are written into it.
+- Every query runs as the read-only Trino user (D-023), at most 5,000 rows.
+- The editor previews with `POST /api/tiles/preview`, which caches nothing.
+
+**Cache:** the last result of each tile is stored (`tile_results`). It is used for 15 minutes,
+unless the tile's query changed. Every successful connection or transformation run clears all
+cached results, since new data may have arrived. Simple and always correct; a per-table cache
+is possible later.
+
+**Charts:** Apache ECharts (Apache-2.0), loaded only when a page shows a chart.
+- The categorical palette is the validated eight-hue set (light and dark steps) from the
+  dataviz method, in a fixed order. More than eight groups fold into "Other"; pies keep five
+  slices plus "Other".
+- One value axis only. Bars are at most 24px wide with rounded data ends. Lines are 2px;
+  areas are a 10% wash. Legends appear from two series up.
+- Three light-mode hues are below 3:1 contrast with white. Every chart therefore has a
+  table view (the table button on the tile).
+
+**Not in F5:** filters shared by the whole dashboard, drag-and-drop layout (tiles move with
+arrows), sharing outside the app, and scheduled reports.
+
 ## Open risks and questions
 
 | Topic | Status / next action |
@@ -548,4 +585,6 @@ transformations, data tests, and table names without their schema (queries name 
 | Notebook isolation | Kernels share one container and Unix user (D-024). Per-user containers or separate users if notebooks open up to less trusted people. |
 | Transformation schemas | The check that a transformation does not write into a schema that connections load into happens when it is saved. Pointing a lakehouse destination at a transformation's schema later is not blocked. |
 | Transformation order | Transformations that read each other's tables have no ordering. Schedule them apart, or make one follow its connection. A DAG comes later. |
-| Resource pressure | Trino and Superset are heavy. Measure memory before choosing defaults; document the minimum machine. |
+| Resource pressure | Trino and the notebook kernels are heavy. Measure memory before choosing defaults; document the minimum machine. |
+| Connector logos | `web/public/connector-logos`: Haravan and KiotViet are icons from their websites, and S3 uses the AWS icon set with its own terms. Check or replace them before a public release (see NOTICE.txt there). |
+| Dashboard cache | Any successful run clears every tile's cached result. Fine for small installs; clear per table if many dashboards make Trino busy. |

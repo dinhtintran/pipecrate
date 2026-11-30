@@ -1,0 +1,76 @@
+/* Dashboards: a 12-column grid of tiles, and the tile editor with a live preview. */
+.dash-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 16px; }
+.tile { grid-column: span 6; display: flex; flex-direction: column; min-width: 0; min-height: 0;
+  position: relative;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+.tile.w-3 { grid-column: span 3; } .tile.w-4 { grid-column: span 4; }
+.tile.w-6 { grid-column: span 6; } .tile.w-8 { grid-column: span 8; }
+.tile.w-12 { grid-column: span 12; }
+.tile-head { display: flex; align-items: center; gap: 8px; padding: 14px 16px 4px; }
+.tile-text .tile-head { padding: 0; }
+.tile-text .tile-body { padding-top: 16px; }
+.tile-title { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; }
+/* Tools float over the corner, so a long title keeps its full width. */
+.tile-tools { position: absolute; top: 8px; right: 8px; z-index: 2; display: flex; gap: 2px;
+  padding: 2px; border-radius: var(--r-md); background: var(--surface);
+  box-shadow: 0 0 0 1px var(--border), var(--shadow); opacity: 0; transition: opacity .15s var(--ease); }
+.tile:hover .tile-tools, .tile:focus-within .tile-tools { opacity: 1; }
+@media (hover: none) { .tile-tools { opacity: 1; } }
+.tile-tools .icon-btn { width: 28px; height: 28px; }
+.tile-body { flex: 1; min-height: 0; padding: 4px 16px 12px; display: flex; flex-direction: column; }
+.tile-bar .tile-body, .tile-line .tile-body, .tile-area .tile-body, .tile-pie .tile-body,
+.tile-table .tile-body { min-height: 280px; }
+.tile-foot { padding: 0 16px 10px; color: var(--faint); font-size: 11.5px; }
+.chart-canvas { flex: 1; width: 100%; min-height: 260px; }
+.tile-grid { max-height: 360px; overflow: auto; }
+.tile-grid .grid-scroll { max-height: none; }
+.tile-grid .table th, .tile-grid .table td { padding: 6px 10px; }
+.kpi-figure { display: flex; flex-direction: column; gap: 4px; padding: 8px 0 6px; }
+.kpi-big { font-size: 40px; font-weight: 600; letter-spacing: -.02em; line-height: 1.1;
+  font-variant-numeric: proportional-nums; }
+.tile-note p { margin: 0 0 10px; color: var(--text-2); max-width: 75ch; }
+.tile-note p:last-child { margin-bottom: 0; }
+.tile-empty { color: var(--muted); margin: auto 0; text-align: center; padding: 24px 0; }
+.tile-error { background: var(--error-bg); color: var(--error); border-radius: var(--r-md);
+  padding: 10px 12px; font-size: 13px; }
+.tile-skeleton { flex: 1; min-height: 120px; border-radius: var(--r-md);
+  background: linear-gradient(90deg, var(--surface-2), var(--surface-3), var(--surface-2));
+  background-size: 200% 100%; animation: shimmer 1.4s ease-in-out infinite; }
+@keyframes shimmer { to { background-position: -200% 0; } }
+.tile-confirm { flex: 1; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; gap: 12px; padding: 24px 16px; text-align: center; }
+.dash-rename { max-width: 560px; }
+
+/* Tile editor */
+.tile-editor { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 20px;
+  align-items: start; }
+.tile-preview { position: sticky; top: 16px; display: flex; flex-direction: column; gap: 10px;
+  min-height: 380px; }
+.tile-preview .tile-body { padding: 0; min-height: 300px; }
+.type-picker { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.type-picker button { height: auto; flex-direction: column; gap: 4px; padding: 10px 4px;
+  font-size: 12px; box-shadow: none; color: var(--text-2); }
+.type-picker button svg { color: var(--muted); }
+.type-picker button.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.type-picker button.on svg { color: var(--accent); }
+.measures { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.measures legend { font-weight: 500; font-size: 13px; color: var(--text-2); margin-bottom: 6px; }
+.measure select:not(.auto) { flex: 1; }
+.measures > .small-btn { align-self: flex-start; }
+.options { gap: 16px; }
+input.narrow-num { width: 90px; min-width: 0; }
+.plain-textarea { width: 100%; resize: vertical; padding: 10px 12px; border-radius: var(--r-md);
+  border: 1px solid var(--border-strong); background: var(--surface); font: inherit; }
+
+@media (max-width: 1100px) {
+  .tile.w-3, .tile.w-4 { grid-column: span 6; }
+  .tile.w-8 { grid-column: span 12; }
+  .tile-editor { grid-template-columns: 1fr; }
+  .tile-preview { position: static; }
+  .type-picker { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 760px) {
+  .dash-grid { grid-template-columns: 1fr; }
+  .tile.w-3, .tile.w-4, .tile.w-6, .tile.w-8, .tile.w-12 { grid-column: auto; }
+}

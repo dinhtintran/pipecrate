@@ -29,7 +29,7 @@ place. Rules:
 | SQL editor | Built into the app; read-only through Trino access control | Done (F2) |
 | Notebooks | Built into the app: SQL cells, and Python cells in Jupyter kernels (Kernel Gateway) that read the lakehouse through the app | Done (F3) |
 | Transformations | A saved SELECT written to a lakehouse table (replace, add, or update by key), run now, on a schedule, or after a connection; run by the same runner through Trino | Done (F4) |
-| Dashboards | Apache Superset, with the app's sign-in | F5 |
+| Dashboards | Built into the app: tiles (charts, numbers, tables, notes) over lakehouse tables, read-only, cached until new data arrives | Done (F5) |
 
 ## 3. Code map
 
@@ -46,6 +46,7 @@ place. Rules:
 | `src/pipecrate/schedule.py`, `scheduler.py` | Schedule rules and next times; queuing due runs, and transformations that follow a connection |
 | `src/pipecrate/notifier.py` | Which run outcomes send messages, and delivery |
 | `src/pipecrate/sql.py`, `routes/sql.py` | SQL editor: read-only queries, browsing, saved queries |
+| `src/pipecrate/charts.py`, `routes/dashboards.py` | Dashboards: tile SQL from forms, read-only queries, the result cache |
 | `src/pipecrate/transform.py`, `routes/transformations.py` | Transformations: the statements for each mode, saving, running; runs are in `runs` like connection runs |
 | `src/pipecrate/kernels.py`, `routes/notebooks.py` | Notebooks: saving, running cells, Python sessions, `sql()` for kernels |
 | `src/pipecrate/lakehouse.py` | Catalog setup, dlt's Iceberg destination, Trino client and the upsert MERGE |
@@ -80,6 +81,7 @@ Work one slice at a time; each ends with something a user can see working.
    Done (D-024).
 5. ~~**F4 Transformations.** A SELECT written to a table (replace, add, update by key), run
    now, on a schedule, or after a connection~~ Done (D-025).
-6. **F5 Dashboards.** Apache Superset connected to Trino, signed in through the app.
+6. ~~**F5 Dashboards.** Built into the app (not Superset): charts, numbers, tables and notes
+   over lakehouse tables~~ Done (D-026).
 7. **Later.** More sources (D-019 list), data alerts, more users and roles, real-time
    (Kafka, Flink).

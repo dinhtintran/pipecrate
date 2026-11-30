@@ -240,6 +240,56 @@ class Transformation(Base):
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
 
+class Dashboard(Base):
+    """A page of tiles (charts, numbers, tables and notes) over lakehouse tables."""
+
+    __tablename__ = "dashboards"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(100), unique=True)
+    description: Mapped[str] = mapped_column(Text, default="")
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"),
+                                                   nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class DashboardTile(Base):
+    """One tile of a dashboard (see charts.py for the shapes of source and viz).
+
+    source: {"mode": "table", "schema", "table", "x", "bucket", "series", "measures",
+             "columns", "limit"} or {"mode": "sql", "sql"}; null for a text tile.
+    viz: {"type": "bar" | "line" | "area" | "pie" | "table" | "kpi" | "text", ...}.
+    width is in twelfths of the dashboard; position orders the tiles.
+    """
+
+    __tablename__ = "dashboard_tiles"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    dashboard_id: Mapped[int] = mapped_column(
+        ForeignKey("dashboards.id", ondelete="CASCADE"), index=True)
+    title: Mapped[str] = mapped_column(String(120), default="")
+    source: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    viz: Mapped[dict] = mapped_column(JSON)
+    width: Mapped[int] = mapped_column(Integer, default=6)
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class TileResult(Base):
+    """The last result of a tile's query, so opening a dashboard does not wait for Trino.
+    Dropped when any run succeeds (new data) or when the tile's query changes."""
+
+    __tablename__ = "tile_results"
+
+    tile_id: Mapped[int] = mapped_column(
+        ForeignKey("dashboard_tiles.id", ondelete="CASCADE"), primary_key=True)
+    query_hash: Mapped[str] = mapped_column(String(64))
+    result: Mapped[dict] = mapped_column(JSON)
+    computed_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
 class Database:
     def __init__(self, url: str | URL):
         self.engine: Engine = create_engine(url, pool_pre_ping=True)

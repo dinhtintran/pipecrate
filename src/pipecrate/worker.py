@@ -31,7 +31,7 @@ os.environ.setdefault("RUNTIME__DLTHUB_TELEMETRY", "false")
 
 from sqlalchemy import update  # noqa: E402
 
-from pipecrate import transform  # noqa: E402
+from pipecrate import charts, transform  # noqa: E402
 from pipecrate.connectors import clean  # noqa: E402
 from pipecrate.db import (  # noqa: E402
     Connection,
@@ -270,9 +270,13 @@ def _finish(db: Database, run_id: int, status: str, rows: int | None = None,
             tables: dict | None = None, error: str | None = None) -> None:
     # Only a run still marked running is updated: a cancelled run stays cancelled.
     with db.session() as session:
-        session.execute(update(Run).where(Run.id == run_id, Run.status == "running").values(
-            status=status, finished_at=utcnow(), rows_loaded=rows, tables=tables,
-            error=error))
+        changed = session.execute(update(Run).where(Run.id == run_id, Run.status == "running")
+                                  .values(status=status, finished_at=utcnow(), rows_loaded=rows,
+                                          tables=tables, error=error)).rowcount
+    if status == "succeeded" and changed:
+        # New data: dashboards read again. Done here, as the run turns succeeded, so nobody
+        # sees a finished run next to numbers from before it.
+        charts.invalidate(db)
 
 
 def main(argv: list[str] | None = None) -> int:

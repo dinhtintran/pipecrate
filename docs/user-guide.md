@@ -234,6 +234,32 @@ from one tidy table.
 - Each run executes the whole query, and a run stops after an hour.
 - Query the result like any table, in the **SQL** page or with `sql()` in a notebook.
 
+## Dashboards
+
+A dashboard puts charts, numbers and tables from your lakehouse tables on one page, for
+people who do not write SQL.
+
+- **Create dashboard** on the **Dashboards** page makes one and opens it. **Rename** gives it
+  a name and a short description.
+- **Add tile** opens the tile editor, with a live preview on the right:
+  - **Type:** bar, line, area, pie, number, table or text (a note for readers).
+  - **Data from a table:** pick the table, the column for the horizontal axis (or the pie's
+    slices), how to group dates (day, week, month, quarter, year), an optional **Split by**
+    column, and the values to show, such as *Sum of revenue* or *Count rows*.
+  - **Data from SQL:** write a query. Charts use the first column as the axis and the
+    number columns as values.
+  - **Largest first** sorts bars and pie slices by value; **Stacked** stacks split bars or
+    areas; **Numbers as** shows values as numbers or percents.
+  - **Width** places the tile on a 12-column grid: a quarter, a third, half, two thirds or
+    the full width.
+- **On the dashboard**, hover a tile for its tools: show a chart as a table, edit, move it
+  earlier or later, or delete it.
+- **Fresh numbers:** a tile keeps its last result for 15 minutes, and every successful
+  connection or transformation run clears it, so a dashboard follows new data. **Refresh**
+  reads everything again now. Each tile shows when it was updated.
+- Tiles are read-only, like the SQL page, and read at most 5,000 rows. More than eight
+  groups are folded into "Other" (five slices plus "Other" in a pie).
+
 ## Notifications
 
 Under **Notifications**, add one or more channels. Every channel gets a message when a
@@ -298,6 +324,8 @@ This also signs the user out on every device.
   table in place. Drop it yourself if you no longer need it.
 - Rows deleted in the source are not deleted in the destination, except with Replace or a
   full reload.
+- Dashboards have no shared filters yet, and tiles move with arrows rather than by
+  dragging.
 - Transformations cannot depend on each other yet, and an "Update by key" transformation
   does not delete rows that left the query; use Replace for that.
 - There is one admin account. Inviting users and assigning roles come later.
