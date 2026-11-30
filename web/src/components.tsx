@@ -109,3 +109,14 @@ export function at(iso: string, timeZone?: string): string {
 export function rows(n: number | null): string {
   return n === null ? "—" : n.toLocaleString();
 }
+
+/** Poll `load` every `ms` while `active` is true (and the tab is visible). */
+export function usePolling(load: () => void, active: boolean, ms: number) {
+  useEffect(() => {
+    if (!active) return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") load();
+    }, ms);
+    return () => window.clearInterval(timer);
+  }, [load, active, ms]);
+}

@@ -66,6 +66,12 @@ class Stack:
     def logs(self, service: str) -> str:
         return self.compose("logs", "--no-color", "--tail", "2000", service).stdout
 
+    def trino(self, sql: str) -> str:
+        """Run a statement as the platform's own Trino user and return the CSV output."""
+        result = self.compose("exec", "-T", "trino", "trino", "--user", "pipecrate",
+                              "--output-format", "CSV_UNQUOTED", "--execute", sql)
+        return result.stdout.strip()
+
     def psql(self, statement: str, db: str = "analytics") -> str:
         result = self.compose("exec", "-T", "-e", f"PGPASSWORD={self.env['POSTGRES_PASSWORD']}",
                               "postgres", "psql", "-h", "127.0.0.1", "-U", "pipecrate", "-d", db,

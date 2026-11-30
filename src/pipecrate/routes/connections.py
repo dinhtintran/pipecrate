@@ -5,10 +5,10 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 
 from pipecrate.connectors import ConfigError
-from pipecrate.db import Connection, Destination, Run, Source, utcnow
+from pipecrate.db import Connection, Destination, Run, Source, Transformation, utcnow
 from pipecrate.deps import AppSettings, Db, current_user
 from pipecrate.routes.runs import ACTIVE, run_view
 from pipecrate.schedule import describe, parse_schedule, upcoming
@@ -85,7 +85,7 @@ def _parse_config(raw: dict) -> dict:
                                   "fields": ConfigError(fields).fields}) from exc
 
 
-def _schedule(raw: dict | None, settings) -> dict:
+def check_schedule(raw: dict | None, settings) -> dict:
     try:
         return parse_schedule(raw, settings.tz)
     except ConfigError as exc:
@@ -158,7 +158,7 @@ def get_connection(connection_id: int, db: Db, settings: AppSettings):
 @router.post("/connections", status_code=201)
 def create_connection(body: ConnectionIn, db: Db, settings: AppSettings):
     config = _parse_config(body.config)
-    schedule = _schedule(body.schedule, settings)
+    schedule = check_schedule(body.schedule, settings)
     with db.session() as session:
         _check_refs(session, body)
         _check_name(session, body.name)
@@ -174,7 +174,7 @@ def create_connection(body: ConnectionIn, db: Db, settings: AppSettings):
 @router.put("/connections/{connection_id}")
 def update_connection(connection_id: int, body: ConnectionIn, db: Db, settings: AppSettings):
     config = _parse_config(body.config)
-    schedule = _schedule(body.schedule, settings)
+    schedule = check_schedule(body.schedule, settings)
     with db.session() as session:
         row = _get(session, connection_id)
         _check_refs(session, body)
@@ -208,7 +208,7 @@ def resume_connection(connection_id: int, db: Db, settings: AppSettings):
 @router.post("/schedules/preview")
 def preview_schedule(body: ScheduleIn, settings: AppSettings):
     """Check a schedule and list its next run times, for the editor."""
-    schedule = _schedule(body.schedule, settings)
+    schedule = check_schedule(body.schedule, settings)
     times = upcoming(schedule, utcnow(), settings.tz, 5)
     return {"schedule": schedule, "text": describe(schedule), "timezone": settings.timezone,
             "next": [t.isoformat() for t in times]}
@@ -222,6 +222,11 @@ def delete_connection(connection_id: int, db: Db):
             raise HTTPException(409, "A run is in progress. Wait for it to finish, then delete.")
         for run in session.scalars(select(Run).where(Run.connection_id == row.id)):
             session.delete(run)
+        # Transformations that followed it keep running on their own schedule. Cleared here
+        # rather than left to the foreign key, so a reused id can never revive the link.
+        session.execute(update(Transformation)
+                        .where(Transformation.after_connection_id == row.id)
+                        .values(after_connection_id=None))
         session.delete(row)
     return Response(status_code=204)
 

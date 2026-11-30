@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, type ConnectionInfo, message, type RunInfo } from "../../api";
-import { at, go, isActive, RunBadge, TypeMark, when } from "../../components";
+import { at, go, isActive, RunBadge, TypeMark, usePolling, when } from "../../components";
 import { RunsTable } from "../runs/RunPages";
 
 const MODE_LABEL = { full: "Replace", append: "Append", merge: "Upsert" } as const;
@@ -15,17 +15,6 @@ function ScheduleSummary({ c }: { c: ConnectionInfo }) {
         : c.nextRunAt && <span className="muted small block">next {at(c.nextRunAt, c.timezone)}</span>}
     </>
   );
-}
-
-/** Poll `load` every `ms` while `active` is true. */
-function usePolling(load: () => void, active: boolean, ms: number) {
-  useEffect(() => {
-    if (!active) return;
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === "visible") load();
-    }, ms);
-    return () => window.clearInterval(timer);
-  }, [load, active, ms]);
 }
 
 export function ConnectionList() {

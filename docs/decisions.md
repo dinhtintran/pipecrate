@@ -481,6 +481,63 @@ gone.
 - Outputs appear when a cell finishes, not while it runs.
 - Files that code writes go to the `notebook-files` volume.
 
+## D-025: Transformations: SQL that writes lakehouse tables (Accepted, 2026-11-30)
+
+**What it is:** a saved `SELECT`, a target table (`schema.table`) and a mode. It is a row in
+`transformations`; its runs are rows of the existing `runs` table, which now belong to a
+connection **or** a transformation (a CHECK constraint enforces exactly one). History,
+cancelling, logs and failure messages therefore work as for connections (D-018, D-020).
+Messages read `Transformation "x" failed.`
+
+**Execution:** one worker process per run, like connections. The worker runs the statements
+in Trino as `pipecrate` (full access, D-023) with a one-hour limit
+(`query_max_execution_time`). Cancelling a run also cancels the query in Trino.
+
+**Modes** (spiked on the real stack: Trino's `CREATE OR REPLACE TABLE` works on Iceberg
+through Lakekeeper):
+
+| Mode | Statements |
+|---|---|
+| Replace | `CREATE OR REPLACE TABLE target AS ...`. Atomic: readers see the old table until the new one is complete |
+| Add | `INSERT INTO target ...`; the first run creates the table with `CREATE TABLE AS` |
+| Update by key | Result staged in `_pc_stage_<table>`, then `merge_staged` (the upsert of D-022) merges by the key columns. The result must have one row per key: this is checked first, with a message, because Trino's own error is cryptic. The staging table is dropped afterwards |
+
+**Safety:**
+- The user's query is always wrapped as `SELECT * FROM (<query>)` inside a statement that
+  PipeCrate builds. A trailing `;` is removed; a second statement is a syntax error. The
+  closing parenthesis is on its own line so that a `-- comment` on the last line cannot
+  swallow it.
+- A transformation can only write its own target table. The target schema must not be one
+  that a lakehouse destination loads into (connections write there), nor
+  `information_schema`, and each target table belongs to one transformation (unique
+  constraint).
+- Positions in Trino errors are shifted so that "line 2" means line 2 of the user's query.
+
+**When it runs:**
+- Run now, or a schedule with the rules of D-020 (same scheduler; a slot that comes while a
+  run is active is recorded as skipped).
+- **After a connection:** `after_connection_id`. When a run of that connection succeeds,
+  the transformation is queued with trigger `connection`. At most one queued run is kept,
+  so several quick loads give one run; a run already in progress does not count, because it
+  may have read the data before the new load. A paused transformation does not follow.
+  Only connections trigger transformations. Chains of transformations (a DAG) are not part
+  of F4.
+
+**Preview** is the SQL editor's endpoint (read-only user, 100 rows), so a query cannot
+change anything while it is being tried.
+
+**Not in F4:** incremental models (every run executes the whole query), dependencies between
+transformations, data tests, and table names without their schema (queries name tables as
+`schema.table`).
+
+**Known limits:**
+- Add mode needs the query's columns to match the existing table; Trino's error says
+  what differs. Update by key adds new columns to the target but never removes any.
+- Rows that disappear from the query are not deleted from the target by Update by key; use
+  Replace for that.
+- Replace overwrites a table of the same name even if something else created it. Targets
+  are limited to schemas that connections do not use, which keeps loaded data safe.
+
 ## Open risks and questions
 
 | Topic | Status / next action |
@@ -489,4 +546,6 @@ gone.
 | Lakehouse access | Lakekeeper and Trino run without authentication on the internal network. Add access control before exposing either (F2 and later). |
 | pyiceberg upsert | Revisit dlt's native Iceberg merge when pyiceberg handles added columns; Trino MERGE works meanwhile (D-022). |
 | Notebook isolation | Kernels share one container and Unix user (D-024). Per-user containers or separate users if notebooks open up to less trusted people. |
+| Transformation schemas | The check that a transformation does not write into a schema that connections load into happens when it is saved. Pointing a lakehouse destination at a transformation's schema later is not blocked. |
+| Transformation order | Transformations that read each other's tables have no ordering. Schedule them apart, or make one follow its connection. A DAG comes later. |
 | Resource pressure | Trino and Superset are heavy. Measure memory before choosing defaults; document the minimum machine. |

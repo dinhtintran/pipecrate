@@ -120,7 +120,7 @@ Each connection runs on one of these:
 
 ## Runs
 
-- **Run now** queues a run. A connection runs once at a time.
+- **Run now** queues a run. A connection or transformation runs once at a time.
 - **Each run is a separate process**, so a large table cannot slow down or crash the web
   app. At most `PIPECRATE_MAX_PARALLEL_RUNS` runs (default 2) execute together, and the rest
   wait in the queue.
@@ -162,8 +162,8 @@ The **SQL** page queries the lakehouse with Trino's SQL dialect.
     (`#/sql/<id>`), so it can be bookmarked.
   - The unsaved query you are typing is kept in this browser.
 - **Read-only:** the editor can read tables but not change them. Trino rejects
-  `INSERT`, `DROP` and similar statements from the editor. Creating tables from SQL comes
-  with transformations.
+  `INSERT`, `DROP` and similar statements from the editor. To create a table from a
+  query, use a [transformation](#transformations).
 
 ## Notebooks
 
@@ -198,10 +198,47 @@ under it.
 - **Clear outputs** removes every result, for instance before sharing or when the
   notebook gets too large to save.
 
+## Transformations
+
+A transformation turns loaded data into a new table: a SQL query, and where to save its
+result. Use it to clean, join or summarise tables so that people (and notebooks) can work
+from one tidy table.
+
+- **New transformation** on the **Transformations** page opens the editor:
+  - **Query:** a `SELECT`. Name tables with their schema, for example `raw.shop_orders`.
+    **Preview** (or Ctrl+Enter, ⌘+Enter) shows the first 100 rows and changes nothing.
+  - **Result table:** a schema and a table name. The schema is created if missing. It
+    cannot be the schema that connections load into (`raw` by default); `mart` is a good
+    choice.
+  - **How each run writes it:**
+
+    | Choice | What a run does |
+    |---|---|
+    | Replace the table | Rebuilds it from the query. Readers keep seeing the old table until the new one is ready |
+    | Add to the table | Adds the rows the query returns. The first run creates the table |
+    | Update by key | Adds new rows and replaces rows whose key already exists. Pick the key column(s); the query must return one row per key |
+
+  - **When to run:** only when you press **Run now**, repeatedly, at set times (the same
+    choices as connections), and optionally **after a connection**: it then runs every
+    time that connection finishes loading successfully, so the result follows fresh data.
+    When several loads finish before it starts, it runs once.
+- **Runs** appear in **Runs** and on the transformation's page, with the log and the
+  number of rows written. **Cancel run** stops the query. A table being replaced keeps
+  its previous content.
+- **Errors** name the problem and the line and column of your query. Failure messages
+  (email, Slack, Telegram) work as for connections: one when it starts failing, one when
+  it works again.
+- **Pause** stops scheduled runs and runs after a connection. Run now still works.
+- **Delete** removes the transformation and its history. The table it wrote stays in the
+  lakehouse.
+- Each run executes the whole query, and a run stops after an hour.
+- Query the result like any table, in the **SQL** page or with `sql()` in a notebook.
+
 ## Notifications
 
 Under **Notifications**, add one or more channels. Every channel gets a message when a
-connection **starts** failing, and one more when it **works again**. Repeated failures in
+connection or transformation **starts** failing, and one more when it **works
+again**. Repeated failures in
 between send nothing, so a schedule of every 15 minutes cannot flood the chat.
 
 | Channel | What you need |
@@ -261,6 +298,8 @@ This also signs the user out on every device.
   table in place. Drop it yourself if you no longer need it.
 - Rows deleted in the source are not deleted in the destination, except with Replace or a
   full reload.
+- Transformations cannot depend on each other yet, and an "Update by key" transformation
+  does not delete rows that left the query; use Replace for that.
 - There is one admin account. Inviting users and assigning roles come later.
 - Notebook Python sessions share one container: anyone who can use notebooks is trusted
   with all of them. Results appear when a cell finishes, not while it runs.

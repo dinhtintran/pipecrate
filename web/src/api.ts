@@ -107,8 +107,11 @@ export interface SchedulePreview {
 }
 export interface RunInfo {
   id: number;
-  connectionId: number;
+  kind: "connection" | "transformation";
+  connectionId: number | null;
   connectionName: string | null;
+  transformationId: number | null;
+  transformationName: string | null;
   status: RunStatus;
   trigger: string;
   fullReload: boolean;
@@ -144,6 +147,39 @@ export interface ConnectionInput {
   destinationId: number;
   config: ConnectionConfig;
   schedule: Schedule;
+}
+
+export type TransformMode = "overwrite" | "append" | "merge";
+
+export interface TransformationInfo {
+  id: number;
+  name: string;
+  sql: string;
+  schema: string;
+  table: string;
+  target: string;
+  mode: TransformMode;
+  keys: string[];
+  schedule: Schedule;
+  scheduleText: string;
+  paused: boolean;
+  timezone: string;
+  nextRunAt: string | null;
+  afterConnection: { id: number; name: string } | null;
+  createdAt: string;
+  updatedAt: string;
+  lastRun: RunInfo | null;
+}
+
+export interface TransformationInput {
+  name: string;
+  sql: string;
+  schema: string;
+  table: string;
+  mode: TransformMode;
+  keys: string[];
+  schedule: Schedule;
+  afterConnectionId: number | null;
 }
 
 export interface TelegramChats {
@@ -285,6 +321,22 @@ export const api = {
   cancelRun: (id: number) => request<RunInfo>("POST", `/api/runs/${id}/cancel`),
   pause: (id: number) => request<ConnectionInfo>("POST", `/api/connections/${id}/pause`),
   resume: (id: number) => request<ConnectionInfo>("POST", `/api/connections/${id}/resume`),
+  transformations: () => request<TransformationInfo[]>("GET", "/api/transformations"),
+  transformation: (id: number) =>
+    request<TransformationInfo>("GET", `/api/transformations/${id}`),
+  createTransformation: (body: TransformationInput) =>
+    request<TransformationInfo>("POST", "/api/transformations", body),
+  updateTransformation: (id: number, body: TransformationInput) =>
+    request<TransformationInfo>("PUT", `/api/transformations/${id}`, body),
+  deleteTransformation: (id: number) => request<void>("DELETE", `/api/transformations/${id}`),
+  startTransformation: (id: number) =>
+    request<RunInfo>("POST", `/api/transformations/${id}/runs`),
+  transformationRuns: (id: number, limit = 25) =>
+    request<RunInfo[]>("GET", `/api/runs?limit=${limit}&transformation=${id}`),
+  pauseTransformation: (id: number) =>
+    request<TransformationInfo>("POST", `/api/transformations/${id}/pause`),
+  resumeTransformation: (id: number) =>
+    request<TransformationInfo>("POST", `/api/transformations/${id}/resume`),
   previewSchedule: (schedule: Schedule) =>
     request<SchedulePreview>("POST", "/api/schedules/preview", { schedule }),
 

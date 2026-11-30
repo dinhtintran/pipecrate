@@ -127,6 +127,7 @@ class Runner:
                     self._finish(run_id, active, code)
                     del self._active[run_id]
                     self._notify(run_id)
+                    self._chain(run_id)
                 elif active.kill_at is not None and time.monotonic() >= active.kill_at:
                     log.warning("run %s ignored SIGTERM; killing it", run_id)
                     self._kill(active.process, signal.SIGKILL)
@@ -153,6 +154,13 @@ class Runner:
                 self._kill(active.process, signal.SIGTERM)
                 active.kill_at = time.monotonic() + KILL_GRACE
             return True
+
+    def _chain(self, run_id: int) -> None:
+        """Queue the transformations that follow this run's connection."""
+        try:
+            scheduler.enqueue_after(self.db, run_id, utcnow())
+        except Exception:  # noqa: BLE001 - one failure must not stop the other runs
+            log.exception("could not queue the transformations after run %s", run_id)
 
     def _notify(self, run_id: int) -> None:
         if self.notifier:
@@ -214,7 +222,8 @@ class Runner:
         try:
             with self.db.session() as session:
                 run = session.get(Run, run_id)
-                connection = session.get(Connection, run.connection_id) if run else None
+                connection = session.get(Connection, run.connection_id) \
+                    if run and run.connection_id is not None else None
                 if connection is None:
                     return []
                 values: list[str] = []

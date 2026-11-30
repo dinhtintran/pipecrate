@@ -13,6 +13,7 @@ How a connection loads into it (D-022):
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import urllib.error
@@ -132,19 +133,27 @@ def literal(value: str) -> str:
 class Trino:
     """A small Trino client for statements PipeCrate runs itself."""
 
-    def __init__(self, lake: Lakehouse, user: str = "pipecrate"):
+    def __init__(self, lake: Lakehouse, user: str = "pipecrate",
+                 session_properties: dict[str, str] | None = None):
         import trino
 
         url = urlsplit(lake.trino_url)
         self._connection = trino.dbapi.connect(
             host=url.hostname, port=url.port or (443 if url.scheme == "https" else 80),
             http_scheme=url.scheme, user=user, catalog=TRINO_CATALOG,
-            request_timeout=600)
+            session_properties=session_properties or {}, request_timeout=600)
+        self._cursor = None
 
     def execute(self, sql: str) -> list[tuple]:
-        cursor = self._connection.cursor()
-        cursor.execute(sql)
-        return [tuple(row) for row in cursor.fetchall()]
+        self._cursor = self._connection.cursor()
+        self._cursor.execute(sql)
+        return [tuple(row) for row in self._cursor.fetchall()]
+
+    def cancel(self) -> None:
+        """Stop the statement being run (best effort), e.g. when a run is cancelled."""
+        if self._cursor is not None:
+            with contextlib.suppress(Exception):
+                self._cursor.cancel()
 
     def columns(self, schema: str, table: str) -> list[tuple[str, str]]:
         rows = self.execute(
@@ -158,7 +167,9 @@ class Trino:
 class Merge:
     table: str  # normalized destination table name
     keys: list[str]
-    cursor: str
+    # Newest value wins when a key is staged more than once. Without a cursor every key
+    # must be staged once (transformations: the result must have one row per key).
+    cursor: str | None = None
 
 
 def merge_staged(trino: Trino, schema: str, merge: Merge, full_reload: bool) -> int:
@@ -172,6 +183,15 @@ def merge_staged(trino: Trino, schema: str, merge: Merge, full_reload: bool) -> 
     staged = trino.execute(f"SELECT count(*) FROM {fq_s}")[0][0]
     if not staged:
         return 0
+    keys = ", ".join(quote(k) for k in merge.keys)
+    if merge.cursor is None:
+        repeated = trino.execute(f"SELECT count(*) FROM (SELECT 1 FROM {fq_s} GROUP BY {keys} "
+                                 "HAVING count(*) > 1)")[0][0]
+        if repeated:
+            raise LakehouseError(
+                f"{repeated} value{'' if repeated == 1 else 's'} of the key "
+                f"({', '.join(merge.keys)}) appear on more than one row of the result. "
+                "Make the key unique in the query, or choose another mode.")
     trino.execute(f"CREATE TABLE IF NOT EXISTS {fq_t} AS SELECT * FROM {fq_s} WITH NO DATA")
     have = {name for name, _ in trino.columns(schema, target)}
     columns = trino.columns(schema, staging)
@@ -179,13 +199,12 @@ def merge_staged(trino: Trino, schema: str, merge: Merge, full_reload: bool) -> 
         if name not in have:
             trino.execute(f"ALTER TABLE {fq_t} ADD COLUMN {quote(name)} {kind}")
     names = [quote(name) for name, _ in columns]
-    keys = ", ".join(quote(k) for k in merge.keys)
     on = " AND ".join(f"t.{quote(k)} = s.{quote(k)}" for k in merge.keys)
     updates = ", ".join(f"{n} = s.{n}" for n in names)
     inserted, values = ", ".join(names), ", ".join(f"s.{n}" for n in names)
     newest = (f"SELECT * FROM (SELECT *, row_number() OVER (PARTITION BY {keys} "
               f"ORDER BY {quote(merge.cursor)} DESC) AS _pc_rank FROM {fq_s}) "
-              "WHERE _pc_rank = 1")
+              "WHERE _pc_rank = 1") if merge.cursor else f"SELECT * FROM {fq_s}"
     trino.execute(f"MERGE INTO {fq_t} t USING ({newest}) s ON {on} "
                   f"WHEN MATCHED THEN UPDATE SET {updates} "
                   f"WHEN NOT MATCHED THEN INSERT ({inserted}) VALUES ({values})")

@@ -179,6 +179,8 @@ select:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 .choice { border: 0; padding: 0; margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .choice legend { font-weight: 600; font-size: 13px; margin-bottom: 6px; }
+.choice.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.label-text { font-weight: 600; font-size: 13px; }
 .choice-opt { flex-direction: row; align-items: flex-start; gap: 10px; padding: 12px;
   border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer; }
 .choice-opt.on { border-color: var(--accent); background: var(--info-bg); }
@@ -193,7 +195,7 @@ select:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 .checks li > span { font-weight: 700; width: 14px; }
 
 @media (max-width: 760px) {
-  .fields, .choice { grid-template-columns: 1fr; }
+  .fields, .choice, .choice.three { grid-template-columns: 1fr; }
   .clamp { max-width: 140px; }
 }
 

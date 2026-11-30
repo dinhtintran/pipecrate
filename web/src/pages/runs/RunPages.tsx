@@ -2,6 +2,16 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, message, type RunInfo } from "../../api";
 import { duration, isActive as active, RunBadge, rows, when } from "../../components";
 
+function ownerName(run: RunInfo): string | null {
+  return run.kind === "transformation" ? run.transformationName : run.connectionName;
+}
+
+function ownerLink(run: RunInfo): string {
+  return run.kind === "transformation"
+    ? `#/transformations/${run.transformationId}`
+    : `#/connections/${run.connectionId}`;
+}
+
 const TRIGGER: Record<string, string> = { manual: "Run now", schedule: "Schedule" };
 
 export function RunsTable({ runs, showConnection = false }: {
@@ -11,7 +21,7 @@ export function RunsTable({ runs, showConnection = false }: {
     <table className="table">
       <thead>
         <tr>
-          <th>Run</th>{showConnection && <th>Connection</th>}<th>Status</th>
+          <th>Run</th>{showConnection && <th>Name</th>}<th>Status</th>
           <th className="hide-sm">Started</th><th className="hide-sm">Duration</th>
           <th className="num">Rows</th>
         </tr>
@@ -23,8 +33,14 @@ export function RunsTable({ runs, showConnection = false }: {
               <a href={`#/runs/${r.id}`}>#{r.id}</a>
               {r.fullReload && <span className="badge small-badge">Full reload</span>}
               {r.trigger === "schedule" && <span className="muted small block">scheduled</span>}
+              {r.trigger === "connection" && <span className="muted small block">after its connection</span>}
             </td>
-            {showConnection && <td>{r.connectionName}</td>}
+            {showConnection && (
+              <td>
+                {ownerName(r)}
+                {r.kind === "transformation" && <span className="muted small block">Transformation</span>}
+              </td>
+            )}
             <td>
               <RunBadge status={r.status} />
               {r.error && r.status !== "succeeded" && (
@@ -118,7 +134,7 @@ export function RunDetail({ id }: { id: number }) {
   return (
     <div className="page">
       <header className="page-head">
-        <a href={`#/connections/${run.connectionId}`} className="back">← {run.connectionName}</a>
+        <a href={ownerLink(run)} className="back">← {ownerName(run)}</a>
         <div className="row between wrap">
           <div className="row">
             <h1>Run #{run.id}</h1>

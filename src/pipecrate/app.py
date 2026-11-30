@@ -23,7 +23,7 @@ from pipecrate.deps import COOKIE, CurrentUser
 from pipecrate.destinations.lakehouse import ensure_default as ensure_default_lakehouse
 from pipecrate.kernels import Kernels
 from pipecrate.notifier import Notifier
-from pipecrate.routes import channels, connections, notebooks, runs, sql
+from pipecrate.routes import channels, connections, notebooks, runs, sql, transformations
 from pipecrate.routes.connectors import CHANNELS, DESTINATIONS, SOURCES, make_router
 from pipecrate.runner import Runner
 from pipecrate.security import Vault
@@ -157,6 +157,7 @@ def create_app(settings: Settings, database: Database | None = None,
     app.include_router(sql.router)
     app.include_router(notebooks.router)
     app.include_router(notebooks.kernel_router)
+    app.include_router(transformations.router)
 
     @app.api_route("/api/{path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"])
     def api_not_found(path: str):

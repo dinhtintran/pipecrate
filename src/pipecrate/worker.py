@@ -4,6 +4,9 @@ Started by the runner in its own process, so a run can use lots of memory or cra
 taking the web app down. Output (stdout/stderr) is the run's log. The worker records the
 outcome itself; the runner only steps in if the process dies without doing so.
 
+A run is either a connection run or a transformation run (transform.py), which writes the
+result of a SELECT to a lakehouse table through Trino.
+
 Each connection is its own dlt pipeline (`pipecrate_connection_<id>`) with its own schema
 in the destination dataset, so connections sharing a schema never touch each other's
 tables. dlt keeps incremental cursors in the destination, so no local state is needed.
@@ -28,8 +31,17 @@ os.environ.setdefault("RUNTIME__DLTHUB_TELEMETRY", "false")
 
 from sqlalchemy import update  # noqa: E402
 
+from pipecrate import transform  # noqa: E402
 from pipecrate.connectors import clean  # noqa: E402
-from pipecrate.db import Connection, Database, Destination, Run, Source, utcnow  # noqa: E402
+from pipecrate.db import (  # noqa: E402
+    Connection,
+    Database,
+    Destination,
+    Run,
+    Source,
+    Transformation,
+    utcnow,
+)
 from pipecrate.destinations import registry as destination_types  # noqa: E402
 from pipecrate.security import Vault  # noqa: E402
 from pipecrate.settings import Settings  # noqa: E402
@@ -53,6 +65,7 @@ def pipeline_name(connection_id: int) -> str:
 def execute(run_id: int, settings: Settings, db: Database) -> str:
     """Run it and record the outcome. Returns the final status."""
     vault = Vault(settings.secret_key)
+    plan = tplan = None
     with db.session() as session:
         run = session.get(Run, run_id)
         if run is None:
@@ -60,21 +73,32 @@ def execute(run_id: int, settings: Settings, db: Database) -> str:
         if run.status not in ("queued", "running"):
             log.info("Run #%s is %s; nothing to do.", run_id, run.status)
             return run.status
-        connection = session.get(Connection, run.connection_id)
-        source = session.get(Source, connection.source_id)
-        destination = session.get(Destination, connection.destination_id)
-        plan = {
-            "connection": connection.id, "name": connection.name,
-            "config": dict(connection.config), "full_reload": run.full_reload,
-            "source": (source.type, dict(source.config),
-                       vault.decrypt(source.secret) if source.secret else None, source.name),
-            "destination": (destination.type, dict(destination.config),
-                            vault.decrypt(destination.secret) if destination.secret else None,
-                            destination.name),
-        }
         if run.started_at is None:
             run.started_at = utcnow()
         run.status = "running"
+        if run.transformation_id is not None:
+            transformation = session.get(Transformation, run.transformation_id)
+            tplan = (transformation.name,
+                     transform.Plan(sql=transformation.sql, schema=transformation.target_schema,
+                                    table=transformation.target_table,
+                                    mode=transformation.mode, keys=list(transformation.keys)))
+        else:
+            connection = session.get(Connection, run.connection_id)
+            source = session.get(Source, connection.source_id)
+            destination = session.get(Destination, connection.destination_id)
+            plan = {
+                "connection": connection.id, "name": connection.name,
+                "config": dict(connection.config), "full_reload": run.full_reload,
+                "source": (source.type, dict(source.config),
+                           vault.decrypt(source.secret) if source.secret else None,
+                           source.name),
+                "destination": (destination.type, dict(destination.config),
+                                vault.decrypt(destination.secret) if destination.secret
+                                else None, destination.name),
+            }
+
+    if tplan is not None:
+        return _execute_transformation(run_id, *tplan, settings, db)
 
     src_type = source_types()[plan["source"][0]]
     dst_type = destination_types()[plan["destination"][0]]
@@ -96,6 +120,36 @@ def execute(run_id: int, settings: Settings, db: Database) -> str:
     log.info("Loaded %d row%s: %s", total, "" if total == 1 else "s",
              ", ".join(f"{t}={n}" for t, n in sorted(counts.items())) or "no changes")
     _finish(db, run_id, "succeeded", rows=total, tables=counts)
+    return "succeeded"
+
+
+def _execute_transformation(run_id: int, name: str, plan: transform.Plan, settings: Settings,
+                            db: Database) -> str:
+    """Run a transformation and record the outcome. Returns the final status."""
+    target = f"{plan.schema}.{plan.table}"
+    log.info("Transformation %r: %s -> %s", name, plan.mode, target)
+    try:
+        if settings.lakehouse is None:
+            raise transform.TransformError("This platform has no lakehouse configured.")
+        from pipecrate.lakehouse import ensure_warehouse
+
+        ensure_warehouse(settings.lakehouse)
+        rows = transform.execute(transform.connect(settings.lakehouse), plan)
+    except Cancelled:
+        log.warning("Run cancelled; the query was stopped. A table that was being replaced "
+                    "keeps its previous content.")
+        return "cancelled"
+    except transform.TransformError as exc:
+        log.error("Run failed: %s", exc)
+        _finish(db, run_id, "failed", error=str(exc))
+        return "failed"
+    except Exception as exc:  # noqa: BLE001 - any failure is reported on the run
+        detail = _root_message(exc)
+        log.error("Run failed: %s", detail)
+        log.debug("".join(traceback.format_exception(exc)))
+        _finish(db, run_id, "failed", error=detail)
+        return "failed"
+    _finish(db, run_id, "succeeded", rows=rows, tables={target: rows})
     return "succeeded"
 
 

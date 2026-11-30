@@ -18,7 +18,14 @@ from sqlalchemy import select
 
 from pipecrate.channels import DeliveryError, Message
 from pipecrate.channels import registry as channel_types
-from pipecrate.db import Connection, Database, NotificationChannel, Run, utcnow
+from pipecrate.db import (
+    Connection,
+    Database,
+    NotificationChannel,
+    Run,
+    Transformation,
+    utcnow,
+)
 from pipecrate.security import Vault
 from pipecrate.settings import Settings
 
@@ -60,34 +67,42 @@ class Notifier:
             run = session.get(Run, run_id)
             if run is None or run.status not in FINISHED:
                 return None
+            if run.connection_id is not None:
+                same_owner = Run.connection_id == run.connection_id
+                label = "Connection"
+                name = session.get(Connection, run.connection_id).name
+            else:
+                same_owner = Run.transformation_id == run.transformation_id
+                label = "Transformation"
+                name = session.get(Transformation, run.transformation_id).name
             previous = session.scalar(
-                select(Run.status).where(Run.connection_id == run.connection_id,
-                                         Run.id < run.id, Run.status.in_(FINISHED))
+                select(Run.status).where(same_owner, Run.id < run.id,
+                                         Run.status.in_(FINISHED))
                 .order_by(Run.id.desc()).limit(1))
-            connection = session.get(Connection, run.connection_id)
             if run.status == "failed" and previous != "failed":
-                return self._failed(run, connection.name)
+                return self._failed(run, label, name)
             if run.status == "succeeded" and previous == "failed":
-                return self._recovered(run, connection.name)
+                return self._recovered(run, label, name)
         return None
 
-    def _failed(self, run: Run, name: str) -> Message:
+    def _failed(self, run: Run, label: str, name: str) -> Message:
         error = (run.error or "No error message was recorded.")[:MAX_ERROR]
         return Message(
             subject=f"PipeCrate: {name} failed",
-            text=(f"Connection \"{name}\" failed.\n"
+            text=(f"{label} \"{name}\" failed.\n"
                   f"Run #{run.id} ({_trigger(run.trigger)}) at {self._local(run.finished_at)}.\n"
                   f"Error: {error}\n\n"
                   "You will get one more message when it works again."),
             url=self._link(run.id))
 
-    def _recovered(self, run: Run, name: str) -> Message:
+    def _recovered(self, run: Run, label: str, name: str) -> Message:
         rows = run.rows_loaded or 0
+        verb = "loaded" if label == "Connection" else "wrote"
         return Message(
             subject=f"PipeCrate: {name} works again",
-            text=(f"Connection \"{name}\" works again.\n"
+            text=(f"{label} \"{name}\" works again.\n"
                   f"Run #{run.id} ({_trigger(run.trigger)}) at {self._local(run.finished_at)} "
-                  f"loaded {rows:,} row{'' if rows == 1 else 's'}."),
+                  f"{verb} {rows:,} row{'' if rows == 1 else 's'}."),
             url=self._link(run.id), ok=True)
 
     def test_message(self) -> Message:
@@ -146,4 +161,5 @@ class Notifier:
 
 
 def _trigger(trigger: str) -> str:
-    return {"manual": "Run now", "schedule": "scheduled"}.get(trigger, trigger)
+    return {"manual": "Run now", "schedule": "scheduled",
+            "connection": "after its connection"}.get(trigger, trigger)

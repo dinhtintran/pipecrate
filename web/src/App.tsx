@@ -11,10 +11,14 @@ import { NotebookPage } from "./pages/notebooks/NotebookPage";
 import { Overview } from "./pages/Overview";
 import { RunDetail, RunList } from "./pages/runs/RunPages";
 import { SqlPage } from "./pages/sql/SqlPage";
+import { TransformationDetail } from "./pages/transformations/TransformationDetail";
+import { TransformationEditor } from "./pages/transformations/TransformationEditor";
+import { TransformationList } from "./pages/transformations/TransformationList";
 
 export const NAV = [
   { id: "overview", label: "Overview" },
   { id: "connections", label: "Connections" },
+  { id: "transformations", label: "Transformations" },
   { id: "sources", label: "Sources" },
   { id: "destinations", label: "Destinations" },
   { id: "runs", label: "Runs" },
@@ -102,6 +106,13 @@ function page(top: string, sub: string | undefined, extra: string | undefined, u
       if (id && extra === "edit") return <ConnectionEditor key={`edit-${id}`} id={id} />;
       if (id) return <ConnectionDetail key={id} id={id} />;
       return <ConnectionList />;
+    }
+    case "transformations": {
+      const id = toId(sub);
+      if (sub === "new") return <TransformationEditor key="new" />;
+      if (id && extra === "edit") return <TransformationEditor key={`edit-${id}`} id={id} />;
+      if (id) return <TransformationDetail key={id} id={id} />;
+      return <TransformationList />;
     }
     case "sql": {
       const id = toId(sub);

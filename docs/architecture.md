@@ -28,7 +28,7 @@ place. Rules:
 | SQL endpoint | Trino over the lakehouse | Done (F1); used by the app |
 | SQL editor | Built into the app; read-only through Trino access control | Done (F2) |
 | Notebooks | Built into the app: SQL cells, and Python cells in Jupyter kernels (Kernel Gateway) that read the lakehouse through the app | Done (F3) |
-| Transformations | SQL with merge/overwrite/append and a schedule | F4 |
+| Transformations | A saved SELECT written to a lakehouse table (replace, add, or update by key), run now, on a schedule, or after a connection; run by the same runner through Trino | Done (F4) |
 | Dashboards | Apache Superset, with the app's sign-in | F5 |
 
 ## 3. Code map
@@ -43,9 +43,10 @@ place. Rules:
 | `src/pipecrate/sources/`, `destinations/`, `channels/` | Typed connector kinds |
 | `src/pipecrate/routes/` | API routes: connectors (generic CRUD + test), connections, runs, channels |
 | `src/pipecrate/runner.py`, `worker.py` | Runner thread (claims runs, starts one worker process per run, cancels); worker runs dlt |
-| `src/pipecrate/schedule.py`, `scheduler.py` | Schedule rules and next times; queuing due runs |
+| `src/pipecrate/schedule.py`, `scheduler.py` | Schedule rules and next times; queuing due runs, and transformations that follow a connection |
 | `src/pipecrate/notifier.py` | Which run outcomes send messages, and delivery |
 | `src/pipecrate/sql.py`, `routes/sql.py` | SQL editor: read-only queries, browsing, saved queries |
+| `src/pipecrate/transform.py`, `routes/transformations.py` | Transformations: the statements for each mode, saving, running; runs are in `runs` like connection runs |
 | `src/pipecrate/kernels.py`, `routes/notebooks.py` | Notebooks: saving, running cells, Python sessions, `sql()` for kernels |
 | `src/pipecrate/lakehouse.py` | Catalog setup, dlt's Iceberg destination, Trino client and the upsert MERGE |
 | `web/` | React + Vite UI |
@@ -77,7 +78,8 @@ Work one slice at a time; each ends with something a user can see working.
    Done (D-023).
 4. ~~**F3 Notebooks.** SQL and Python cells, connected to the lakehouse with no setup~~
    Done (D-024).
-5. **F4 Transformations.** SQL models with merge/overwrite/append, on a schedule.
+5. ~~**F4 Transformations.** A SELECT written to a table (replace, add, update by key), run
+   now, on a schedule, or after a connection~~ Done (D-025).
 6. **F5 Dashboards.** Apache Superset connected to Trino, signed in through the app.
 7. **Later.** More sources (D-019 list), data alerts, more users and roles, real-time
    (Kafka, Flink).

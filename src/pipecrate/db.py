@@ -12,12 +12,14 @@ from alembic.config import Config
 from sqlalchemy import (
     JSON,
     Boolean,
+    CheckConstraint,
     DateTime,
     ForeignKey,
     Integer,
     String,
     Text,
     TypeDecorator,
+    UniqueConstraint,
     create_engine,
 )
 from sqlalchemy.engine import URL, Engine
@@ -127,17 +129,22 @@ class Connection(Base):
 
 
 class Run(Base):
-    """One execution of a connection.
+    """One execution of a connection or of a transformation (exactly one of the two).
 
     Status: queued, running, succeeded, failed, cancelled, or skipped (a scheduled time came
-    while the previous run was still going). Trigger: manual or schedule.
+    while the previous run was still going). Trigger: manual, schedule, or connection (a
+    transformation that ran because its connection finished).
     """
 
     __tablename__ = "runs"
+    __table_args__ = (CheckConstraint(
+        "(connection_id IS NULL) <> (transformation_id IS NULL)", name="ck_runs_one_owner"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    connection_id: Mapped[int] = mapped_column(
-        ForeignKey("connections.id", ondelete="CASCADE"), index=True)
+    connection_id: Mapped[int | None] = mapped_column(
+        ForeignKey("connections.id", ondelete="CASCADE"), index=True, nullable=True)
+    transformation_id: Mapped[int | None] = mapped_column(
+        ForeignKey("transformations.id", ondelete="CASCADE"), index=True, nullable=True)
     status: Mapped[str] = mapped_column(String(16), default="queued", index=True)
     trigger: Mapped[str] = mapped_column(String(16), default="manual")
     full_reload: Mapped[bool] = mapped_column(Boolean, default=False)
@@ -195,6 +202,38 @@ class Notebook(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     name: Mapped[str] = mapped_column(String(100), unique=True)
     cells: Mapped[list] = mapped_column(JSON)
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"),
+                                                   nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class Transformation(Base):
+    """A SQL query whose result is written to a lakehouse table, on a schedule or after a
+    connection finishes.
+
+    mode: overwrite (replace the table), append, or merge (upsert by `keys`).
+    schedule and next_run_at work as on Connection (see schedule.py). after_connection_id
+    runs it whenever that connection's run succeeds.
+    """
+
+    __tablename__ = "transformations"
+    __table_args__ = (UniqueConstraint("target_schema", "target_table",
+                                       name="uq_transformations_target"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(64), unique=True)
+    sql: Mapped[str] = mapped_column(Text)
+    target_schema: Mapped[str] = mapped_column(String(128))
+    target_table: Mapped[str] = mapped_column(String(128))
+    mode: Mapped[str] = mapped_column(String(16), default="overwrite")
+    keys: Mapped[list] = mapped_column(JSON, default=list)
+    schedule: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    paused: Mapped[bool] = mapped_column(Boolean, default=False)
+    next_run_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True,
+                                                          index=True)
+    after_connection_id: Mapped[int | None] = mapped_column(
+        ForeignKey("connections.id", ondelete="SET NULL"), nullable=True, index=True)
     created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"),
                                                    nullable=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
