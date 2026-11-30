@@ -165,6 +165,39 @@ The **SQL** page queries the lakehouse with Trino's SQL dialect.
   `INSERT`, `DROP` and similar statements from the editor. Creating tables from SQL comes
   with transformations.
 
+## Notebooks
+
+A notebook is a page of **cells**. Each cell is SQL or Python, and keeps its last result
+under it.
+
+- **New notebook** on the **Notebooks** page creates one and opens it. Click the name to
+  rename it. Changes are saved automatically ("All changes saved" at the top).
+- **Cells:**
+  - **+ SQL** and **+ Python** under a cell add a new one there. The arrows move a cell;
+    ✕ deletes it (**Undo** brings it back).
+  - **Run**, or Ctrl+Enter (⌘+Enter), runs a cell. Shift+Enter runs it and moves to the
+    next one. **Run all** runs every cell from the top and stops at the first error.
+  - The tables list works as on the SQL page: **Preview** adds a cell that shows the
+    table, and clicking a column inserts its name into the cell you were editing.
+- **SQL cells** work like the SQL editor: read-only, at most 1,000 rows, and an optional
+  default schema per cell.
+- **Python cells:**
+  - `sql("SELECT ...")` returns a pandas DataFrame of the lakehouse, up to 100,000 rows.
+    Add `schema="raw"` to name tables without their schema.
+  - Variables stay from one cell to the next. `pd` (pandas) is already imported;
+    NumPy, pyarrow and matplotlib are installed.
+  - A DataFrame on the last line of a cell shows as a table (first 1,000 rows).
+    matplotlib charts show as images.
+  - **Stop** interrupts a running cell. **Restart Python** clears all variables.
+  - Python stops after an hour without use. The next cell starts it again and says that
+    earlier variables are gone; run the cells above again.
+  - Each person has their own Python session per notebook, even in a shared notebook.
+  - Python can read the lakehouse but not change it, and it cannot reach the platform's
+    databases or storage directly. Files it writes stay in the notebook working folder
+    (the `notebook-files` volume).
+- **Clear outputs** removes every result, for instance before sharing or when the
+  notebook gets too large to save.
+
 ## Notifications
 
 Under **Notifications**, add one or more channels. Every channel gets a message when a
@@ -229,5 +262,7 @@ This also signs the user out on every device.
 - Rows deleted in the source are not deleted in the destination, except with Replace or a
   full reload.
 - There is one admin account. Inviting users and assigning roles come later.
+- Notebook Python sessions share one container: anyone who can use notebooks is trusted
+  with all of them. Results appear when a cell finishes, not while it runs.
 - The app's own data needs the bundled PostgreSQL; no other metadata database is
   supported.

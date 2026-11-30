@@ -437,6 +437,50 @@ query). Syntax highlighting can come later, with CodeMirror (MIT).
 **Saved queries** are a table in the app's database (name unique, case-insensitive).
 CSV export is built in the browser from the rows shown.
 
+## D-024: Notebooks in the app; Python in Jupyter kernels behind the app (Accepted, 2026-11-30)
+
+**Notebooks are built into the app** (`/api/notebooks/*`, pages `#/notebooks`), not
+JupyterLab. Reasons: one UI and one sign-in for everyone, and a simple page for people who
+are not engineers. JupyterLab would be a second tool with its own sign-in and a much
+larger interface.
+
+**Cells:** SQL and Python. A notebook is one row in the app's database: its name and its
+cells, each with source, type, default schema (SQL) and last output. The page saves
+changes about a second after they are made. A save based on an older version is refused
+(409), so two tabs cannot silently overwrite each other.
+
+**SQL cells** run exactly like the SQL editor (read-only, 1,000 rows, D-023).
+
+**Python cells** run in Jupyter kernels (ipykernel), started by Jupyter Kernel Gateway in
+the `notebooks` container (`deploy/notebooks/`).
+- Each user gets one kernel per notebook, started by their first Python cell. Kernels
+  idle for an hour are stopped by the gateway; the next cell starts a new one and says
+  that the earlier variables are gone. **Restart Python** stops it on request.
+- The app talks to the gateway (token `NOTEBOOK_TOKEN`) over the kernel websocket and
+  turns the replies into outputs: text, streams, errors, PNG/JPEG/SVG images (shown as
+  `<img>`), and tables. Kernel HTML output is not shown, so code cannot inject markup
+  into the page. DataFrames and Series use a PipeCrate table format instead
+  (first 1,000 rows).
+- Up to 4 MB of output per run. Interrupting sends SIGINT to the kernel.
+- Installed packages: pandas, NumPy, pyarrow, matplotlib.
+
+**Data access from Python:** the `notebooks` container is on its own Docker network
+together with the app only. User code cannot reach PostgreSQL, SeaweedFS, Lakekeeper or
+Trino. `sql("...")` sends the query to `POST /api/kernel/sql` with a random token that
+the app gave the kernel when it started. The app runs it as the read-only Trino user
+(`pipecrate-reader`, D-023) and returns at most 100,000 rows as a DataFrame. Tokens live
+in the app's memory; when the app starts it stops all kernels, since their tokens are
+gone.
+
+**Known limits:**
+- All kernels run as one Unix user in one container, so code in one notebook could
+  reach another user's kernel. Give notebook access only to people trusted with the
+  data (the platform is single-tenant, D-015).
+- Kernels can reach the internet (to install packages with `pip install --user`). They
+  cannot write to the lakehouse; writing tables comes with transformations (F4).
+- Outputs appear when a cell finishes, not while it runs.
+- Files that code writes go to the `notebook-files` volume.
+
 ## Open risks and questions
 
 | Topic | Status / next action |
@@ -444,5 +488,5 @@ CSV export is built in the browser from the rows shown.
 | License | Not chosen. Needed before a public release. |
 | Lakehouse access | Lakekeeper and Trino run without authentication on the internal network. Add access control before exposing either (F2 and later). |
 | pyiceberg upsert | Revisit dlt's native Iceberg merge when pyiceberg handles added columns; Trino MERGE works meanwhile (D-022). |
-| Notebooks | JupyterLab with sign-in through the app, or notebooks built into the app. Decide at F3. |
+| Notebook isolation | Kernels share one container and Unix user (D-024). Per-user containers or separate users if notebooks open up to less trusted people. |
 | Resource pressure | Trino and Superset are heavy. Measure memory before choosing defaults; document the minimum machine. |

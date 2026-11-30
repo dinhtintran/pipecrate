@@ -1,0 +1,7 @@
+# Python packages of the notebook kernels (Jupyter Kernel Gateway runs them).
+jupyter_kernel_gateway==3.0.1
+ipykernel==7.4.0
+pandas==3.1.1
+numpy==2.5.5
+pyarrow==26.0.1
+matplotlib==3.11.2

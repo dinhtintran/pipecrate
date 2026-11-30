@@ -57,6 +57,14 @@ class Lakehouse:
 
 
 @dataclass(frozen=True)
+class Notebooks:
+    """Jupyter Kernel Gateway that runs the Python cells of notebooks."""
+
+    gateway_url: str
+    gateway_token: str
+
+
+@dataclass(frozen=True)
 class Settings:
     database_url: str | URL
     secret_key: str
@@ -70,6 +78,7 @@ class Settings:
     timezone: str = "Asia/Ho_Chi_Minh"
     public_url: str = ""
     lakehouse: Lakehouse | None = None
+    notebooks: Notebooks | None = None
 
     @property
     def tz(self) -> ZoneInfo:
@@ -99,6 +108,7 @@ class Settings:
             timezone=_timezone(env.get("RUNTIME_TIMEZONE") or "Asia/Ho_Chi_Minh"),
             public_url=_public_url(env.get("RUNTIME_PUBLIC_URL", "")),
             lakehouse=_lakehouse(env),
+            notebooks=_notebooks(env),
         )
 
 
@@ -164,6 +174,20 @@ def _lakehouse(env: dict[str, str]) -> Lakehouse | None:
                      s3_access_key=names["S3_ACCESS_KEY"], s3_secret_key=names["S3_SECRET_KEY"],
                      s3_region=env.get("RUNTIME_LAKEHOUSE_S3_REGION", "us-east-1"),
                      trino_url=names["TRINO_URL"].rstrip("/"))
+
+
+def _notebooks(env: dict[str, str]) -> Notebooks | None:
+    """Configured when RUNTIME_NOTEBOOK_GATEWAY_URL is set (deploy/compose.yaml sets it)."""
+    url = env.get("RUNTIME_NOTEBOOK_GATEWAY_URL", "").rstrip("/")
+    if not url:
+        return None
+    if urlsplit(url).scheme not in ("http", "https"):
+        raise SettingsError("RUNTIME_NOTEBOOK_GATEWAY_URL must be an http(s) URL")
+    token = _required(env, "RUNTIME_NOTEBOOK_GATEWAY_TOKEN")
+    if len(token) < MIN_SECRET_LENGTH:
+        raise SettingsError(f"RUNTIME_NOTEBOOK_GATEWAY_TOKEN must be at least "
+                            f"{MIN_SECRET_LENGTH} characters")
+    return Notebooks(gateway_url=url, gateway_token=token)
 
 
 def _platform_db(env: dict[str, str]) -> PlatformDb | None:

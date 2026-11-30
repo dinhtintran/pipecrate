@@ -1,4 +1,7 @@
-import type { SqlResult } from "../../api";
+import type { SqlColumn } from "../../api";
+
+/** What the grid needs: SQL results and notebook tables both have it. */
+type Grid = { columns: SqlColumn[]; rows: unknown[][] };
 
 function text(value: unknown): string {
   if (value === null || value === undefined) return "";
@@ -11,7 +14,7 @@ function csvCell(value: unknown): string {
 }
 
 /** Download the rows shown as a CSV file (built in the browser; nothing is re-run). */
-export function downloadCsv(result: SqlResult, name: string) {
+export function downloadCsv(result: Grid, name: string) {
   const lines = [result.columns.map((c) => csvCell(c.name)).join(","),
                  ...result.rows.map((r) => r.map(csvCell).join(","))];
   const blob = new Blob([`﻿${lines.join("\r\n")}\r\n`], { type: "text/csv;charset=utf-8" });
@@ -23,7 +26,7 @@ export function downloadCsv(result: SqlResult, name: string) {
   URL.revokeObjectURL(url);
 }
 
-export function ResultGrid({ result }: { result: SqlResult }) {
+export function ResultGrid({ result }: { result: Grid }) {
   if (result.columns.length === 0) {
     return <p className="muted pad">The statement ran and returned no columns.</p>;
   }

@@ -31,6 +31,7 @@ class Stack:
                     "S3_ACCESS_KEY": secrets.token_hex(10),
                     "S3_SECRET_KEY": secrets.token_hex(20),
                     "LAKEKEEPER_ENCRYPTION_KEY": secrets.token_hex(24),
+                    "NOTEBOOK_TOKEN": secrets.token_hex(24),
                     "PIPECRATE_PORT": str(self.app_port), "POSTGRES_PORT": str(self.pg_port)}
         env_file = workdir / ".env"
         env_file.write_text("".join(f"{k}={v}\n" for k, v in self.env.items()))

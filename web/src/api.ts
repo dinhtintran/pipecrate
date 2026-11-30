@@ -175,6 +175,52 @@ export interface SavedQuery {
 }
 export interface SavedQueryInput { name: string; sql: string; schema: string | null }
 
+export type CellType = "sql" | "python";
+export interface TableData {
+  columns: SqlColumn[];
+  rows: unknown[][];
+  rowCount: number;
+  truncated: boolean;
+}
+export type OutputItem =
+  | { type: "stream"; name: "stdout" | "stderr"; text: string }
+  | { type: "text"; text: string }
+  | ({ type: "table" } & TableData)
+  | { type: "image"; mime: string; data: string }
+  | { type: "error"; ename: string; evalue: string; traceback: string;
+      line?: number | null; column?: number | null };
+export interface CellOutput {
+  status: "ok" | "error" | "aborted";
+  items: OutputItem[];
+  elapsedMs: number;
+  executionCount?: number | null;
+  /** Python only: "restarted" when the earlier session had stopped. */
+  session?: "new" | "same" | "restarted";
+}
+export interface Cell {
+  id: string;
+  type: CellType;
+  source: string;
+  schema: string | null;
+  output: CellOutput | null;
+}
+export interface PythonStatus { available: boolean; state: "off" | "idle" | "busy" }
+export interface NotebookInfo {
+  id: number;
+  name: string;
+  cells: Cell[];
+  createdAt: string;
+  updatedAt: string;
+  python: PythonStatus;
+}
+export interface NotebookSummary {
+  id: number;
+  name: string;
+  cellCount: number;
+  kinds: CellType[];
+  updatedAt: string;
+}
+
 export class ApiError extends Error {
   constructor(public status: number, message: string,
               public fields: Record<string, string> = {},
@@ -251,6 +297,20 @@ export const api = {
   updateQuery: (id: number, body: SavedQueryInput) =>
     request<SavedQuery>("PUT", `/api/queries/${id}`, body),
   deleteQuery: (id: number) => request<void>("DELETE", `/api/queries/${id}`),
+
+  notebooks: () => request<NotebookSummary[]>("GET", "/api/notebooks"),
+  notebook: (id: number) => request<NotebookInfo>("GET", `/api/notebooks/${id}`),
+  createNotebook: () => request<NotebookInfo>("POST", "/api/notebooks", {}),
+  saveNotebook: (id: number, body: { name: string; cells: Cell[]; baseUpdatedAt: string }) =>
+    request<NotebookInfo>("PUT", `/api/notebooks/${id}`, body),
+  deleteNotebook: (id: number) => request<void>("DELETE", `/api/notebooks/${id}`),
+  runCell: (id: number, cell: Pick<Cell, "type" | "source" | "schema">) =>
+    request<CellOutput>("POST", `/api/notebooks/${id}/run`, cell),
+  pythonStatus: (id: number) => request<PythonStatus>("GET", `/api/notebooks/${id}/python`),
+  interruptPython: (id: number) =>
+    request<PythonStatus>("POST", `/api/notebooks/${id}/python/interrupt`),
+  restartPython: (id: number) =>
+    request<PythonStatus>("POST", `/api/notebooks/${id}/python/restart`),
 
   sendTest: (channelId: number) =>
     request<Connector>("POST", `/api/channels/${channelId}/send-test`),

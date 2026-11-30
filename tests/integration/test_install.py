@@ -30,7 +30,7 @@ def test_install_signs_in_and_keeps_users_across_restarts(stack):
     stack.up()
     base = stack.url
     assert stack.health() == {service: "healthy" for service in (
-        "postgres", "seaweedfs", "lakekeeper", "trino", "pipecrate")}
+        "postgres", "seaweedfs", "lakekeeper", "trino", "notebooks", "pipecrate")}
 
     health = httpx.get(f"{base}/api/health").json()
     assert health["status"] == "ok" and health["database"] is True

@@ -8,6 +8,8 @@ Security model (the app may run on a server reachable by other people):
 """
 
 # No `from __future__ import annotations`: FastAPI resolves route annotations at runtime.
+import asyncio
+import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -19,8 +21,9 @@ from pipecrate import __version__, auth
 from pipecrate.db import Database, User
 from pipecrate.deps import COOKIE, CurrentUser
 from pipecrate.destinations.lakehouse import ensure_default as ensure_default_lakehouse
+from pipecrate.kernels import Kernels
 from pipecrate.notifier import Notifier
-from pipecrate.routes import channels, connections, runs, sql
+from pipecrate.routes import channels, connections, notebooks, runs, sql
 from pipecrate.routes.connectors import CHANNELS, DESTINATIONS, SOURCES, make_router
 from pipecrate.runner import Runner
 from pipecrate.security import Vault
@@ -54,16 +57,21 @@ def user_view(user: User) -> dict:
 
 def create_app(settings: Settings, database: Database | None = None,
                throttle: auth.LoginThrottle | None = None,
-               runner: Runner | None = None) -> FastAPI:
+               runner: Runner | None = None, kernels: Kernels | None = None) -> FastAPI:
     db = database or Database(settings.database_url)
     throttle = throttle or auth.LoginThrottle()
     runner = runner or Runner(settings, db, max_parallel=settings.max_parallel_runs,
                               notifier=Notifier(settings, db))
+    kernels = kernels or Kernels(settings.notebooks)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         # Runs start only in a served app (not in plain TestClient use without `with`).
         ensure_default_lakehouse(db, settings)
+        # The SQL editor and notebooks need the catalog's warehouse before any load ran.
+        await asyncio.to_thread(_prepare_lakehouse, settings)
+        # Kernels of an earlier app process cannot use sql() any more: their tokens are gone.
+        await asyncio.to_thread(kernels.reset)
         runner.start()
         try:
             yield
@@ -76,6 +84,7 @@ def create_app(settings: Settings, database: Database | None = None,
     app.state.settings = settings
     app.state.vault = Vault(settings.secret_key)
     app.state.runner = runner
+    app.state.kernels = kernels
     app.state.notifier = runner.notifier or Notifier(settings, db)
 
     @app.middleware("http")
@@ -146,6 +155,8 @@ def create_app(settings: Settings, database: Database | None = None,
     app.include_router(runs.router)
     app.include_router(channels.router)
     app.include_router(sql.router)
+    app.include_router(notebooks.router)
+    app.include_router(notebooks.kernel_router)
 
     @app.api_route("/api/{path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"])
     def api_not_found(path: str):
@@ -153,6 +164,18 @@ def create_app(settings: Settings, database: Database | None = None,
 
     _mount_ui(app, settings.web_dir)
     return app
+
+
+def _prepare_lakehouse(settings: Settings) -> None:
+    if settings.lakehouse is None:
+        return
+    from pipecrate.lakehouse import ensure_warehouse
+
+    try:
+        ensure_warehouse(settings.lakehouse)
+    except Exception:  # noqa: BLE001 - loads retry it; the app must still start
+        logging.getLogger(__name__).warning("Could not prepare the lakehouse catalog",
+                                            exc_info=True)
 
 
 def _mount_ui(app: FastAPI, web_dir: Path | None) -> None:

@@ -9,20 +9,23 @@ install gives a business one place to bring its data together, query it and act 
 - **Lakehouse:** loaded tables land as Apache Iceberg tables in built-in storage
   (SeaweedFS, Lakekeeper catalog).
 - **SQL:** an editor in the app to browse tables, run queries (Trino) and save them.
-- **Next:** notebooks, SQL transformations and dashboards. See the roadmap
+- **Notebooks:** SQL and Python cells (Jupyter kernels) on the lakehouse, with tables
+  and charts kept next to the code.
+- **Next:** SQL transformations and dashboards. See the roadmap
   in [docs/architecture.md](docs/architecture.md).
 
 People who do not write code use forms. People who know SQL or Python use the SQL editor
 and notebooks on the same data.
 
 > **Status: early (v0.1).** Sources (PostgreSQL, MySQL), the lakehouse (and PostgreSQL)
-> as destinations, connections, schedules, run history, notifications and the SQL editor
-> work. Notebooks, transformations and dashboards are being built.
+> as destinations, connections, schedules, run history, notifications, the SQL editor and
+> notebooks work. Transformations and dashboards are being built.
 
 ## Install
 
-Needs Docker Engine with the Compose plugin (v2.20+), and about 4 GB of memory for
-Docker (the SQL engine takes 2 GB; see `TRINO_MEMORY`).
+Needs Docker Engine with the Compose plugin (v2.20+), and about 6 GB of memory for
+Docker: the SQL engine takes up to 2 GB (`TRINO_MEMORY`) and notebook Python up to 2 GB
+(`NOTEBOOK_MEMORY`).
 
 ```bash
 ./deploy/install.sh

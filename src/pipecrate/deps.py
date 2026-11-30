@@ -7,6 +7,7 @@ from fastapi import Depends, HTTPException, Request
 
 from pipecrate import auth
 from pipecrate.db import Database, User
+from pipecrate.kernels import Kernels
 from pipecrate.runner import Runner
 from pipecrate.security import Vault
 from pipecrate.settings import Settings
@@ -30,6 +31,10 @@ def get_runner(request: Request):
     return request.app.state.runner
 
 
+def get_kernels(request: Request) -> Kernels:
+    return request.app.state.kernels
+
+
 def current_user(request: Request) -> User:
     with get_db(request).session() as session:
         user = auth.user_for_token(session, request.cookies.get(COOKIE))
@@ -43,3 +48,4 @@ Db = Annotated[Database, Depends(get_db)]
 AppSettings = Annotated[Settings, Depends(get_settings)]
 AppVault = Annotated[Vault, Depends(get_vault)]
 AppRunner = Annotated[Runner, Depends(get_runner)]
+AppKernels = Annotated[Kernels, Depends(get_kernels)]

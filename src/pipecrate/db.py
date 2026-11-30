@@ -184,6 +184,23 @@ class SavedQuery(Base):
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
 
+class Notebook(Base):
+    """SQL and Python cells with their last outputs.
+
+    cells: [{"id", "type": "sql" | "python", "source", "schema", "output"}]
+    """
+
+    __tablename__ = "notebooks"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(100), unique=True)
+    cells: Mapped[list] = mapped_column(JSON)
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"),
+                                                   nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
 class Database:
     def __init__(self, url: str | URL):
         self.engine: Engine = create_engine(url, pool_pre_ping=True)

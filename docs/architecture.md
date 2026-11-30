@@ -27,7 +27,7 @@ place. Rules:
 | OneLake (one shared store) | SeaweedFS (S3) + Apache Iceberg tables + Lakekeeper (Iceberg REST catalog) | Done (F1) |
 | SQL endpoint | Trino over the lakehouse | Done (F1); used by the app |
 | SQL editor | Built into the app; read-only through Trino access control | Done (F2) |
-| Notebooks | SQL and Python notebooks wired to the lakehouse | F3 |
+| Notebooks | Built into the app: SQL cells, and Python cells in Jupyter kernels (Kernel Gateway) that read the lakehouse through the app | Done (F3) |
 | Transformations | SQL with merge/overwrite/append and a schedule | F4 |
 | Dashboards | Apache Superset, with the app's sign-in | F5 |
 
@@ -46,9 +46,10 @@ place. Rules:
 | `src/pipecrate/schedule.py`, `scheduler.py` | Schedule rules and next times; queuing due runs |
 | `src/pipecrate/notifier.py` | Which run outcomes send messages, and delivery |
 | `src/pipecrate/sql.py`, `routes/sql.py` | SQL editor: read-only queries, browsing, saved queries |
+| `src/pipecrate/kernels.py`, `routes/notebooks.py` | Notebooks: saving, running cells, Python sessions, `sql()` for kernels |
 | `src/pipecrate/lakehouse.py` | Catalog setup, dlt's Iceberg destination, Trino client and the upsert MERGE |
 | `web/` | React + Vite UI |
-| `deploy/` | `compose.yaml` (the whole platform), `.env.example`, `install.sh` |
+| `deploy/` | `compose.yaml` (the whole platform), `.env.example`, `install.sh`; `notebooks/` is the kernel image |
 | `tests/app/`, `tests/integration/` | Unit tests; Docker tests that run `deploy/compose.yaml` |
 
 ## 4. Security model
@@ -61,6 +62,8 @@ place. Rules:
   sent back to the browser.
 - Ports bind to `127.0.0.1` by default. Remote access goes through a reverse proxy with
   HTTPS.
+- Notebook Python code runs in its own container on a network shared only with the app.
+  It reads the lakehouse through the app with a per-kernel token (D-024).
 
 ## 5. Roadmap
 
@@ -72,7 +75,8 @@ Work one slice at a time; each ends with something a user can see working.
    "Lakehouse" destination; upserts merged by Trino~~ Done (D-022).
 3. ~~**F2 SQL editor.** Browse lakehouse tables, run queries through Trino, save queries~~
    Done (D-023).
-4. **F3 Notebooks.** SQL and Python cells, connected to the lakehouse with no setup.
+4. ~~**F3 Notebooks.** SQL and Python cells, connected to the lakehouse with no setup~~
+   Done (D-024).
 5. **F4 Transformations.** SQL models with merge/overwrite/append, on a schedule.
 6. **F5 Dashboards.** Apache Superset connected to Trino, signed in through the app.
 7. **Later.** More sources (D-019 list), data alerts, more users and roles, real-time
