@@ -169,6 +169,21 @@ class NotificationChannel(Base):
     last_send_error: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
+class SavedQuery(Base):
+    """A named SQL query from the editor."""
+
+    __tablename__ = "saved_queries"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(100), unique=True)
+    sql: Mapped[str] = mapped_column(Text)
+    schema_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"),
+                                                   nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
 class Database:
     def __init__(self, url: str | URL):
         self.engine: Engine = create_engine(url, pool_pre_ping=True)

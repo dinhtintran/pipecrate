@@ -7,16 +7,17 @@ install gives a business one place to bring its data together, query it and act 
   with no code.
 - **Runs:** history, logs, cancelling, and failure messages by email, Slack or Telegram.
 - **Lakehouse:** loaded tables land as Apache Iceberg tables in built-in storage
-  (SeaweedFS, Lakekeeper catalog), queryable with SQL through Trino.
-- **Next:** a SQL editor, notebooks, SQL transformations and dashboards. See the roadmap
+  (SeaweedFS, Lakekeeper catalog).
+- **SQL:** an editor in the app to browse tables, run queries (Trino) and save them.
+- **Next:** notebooks, SQL transformations and dashboards. See the roadmap
   in [docs/architecture.md](docs/architecture.md).
 
 People who do not write code use forms. People who know SQL or Python use the SQL editor
 and notebooks on the same data.
 
 > **Status: early (v0.1).** Sources (PostgreSQL, MySQL), the lakehouse (and PostgreSQL)
-> as destinations, connections, schedules, run history and notifications work. The SQL
-> editor, notebooks and dashboards are being built.
+> as destinations, connections, schedules, run history, notifications and the SQL editor
+> work. Notebooks, transformations and dashboards are being built.
 
 ## Install
 

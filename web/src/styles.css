@@ -257,3 +257,40 @@ input.mono { font-family: var(--mono); }
 .chat-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column;
   gap: 6px; }
 .chat-list li { display: flex; gap: 10px; align-items: center; }
+
+/* SQL editor */
+.page.wide { max-width: 1400px; }
+.mono { font-family: var(--mono); font-size: 12.5px; }
+.sql-layout { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 16px; align-items: start; }
+.sql-tree { display: flex; flex-direction: column; gap: 8px; max-height: calc(100vh - 160px);
+  overflow: auto; position: sticky; top: 16px; }
+.sql-tree h3 { margin: 0; }
+.tree, .tree ul { list-style: none; margin: 0; padding: 0; }
+.tree ul { padding-left: 14px; }
+.tree-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.tree-node { display: flex; align-items: center; gap: 6px; width: 100%; text-align: left;
+  border: 0; background: none; padding: 3px 4px; border-radius: 6px; min-width: 0; }
+.tree-row .tree-node { width: auto; flex: 1; }
+.tree-node:hover { background: var(--surface-2); }
+.tree-node .mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tree-node.column { justify-content: space-between; }
+.caret { width: 10px; color: var(--muted); flex: none; }
+.sql-editor { display: flex; flex-direction: column; gap: 10px; }
+.sql-editor textarea { width: 100%; min-height: 220px; resize: vertical; font-family: var(--mono);
+  font-size: 13px; line-height: 1.5; padding: 10px 12px; border: 1px solid var(--border);
+  border-radius: 8px; background: var(--surface-2); color: var(--text); tab-size: 2; }
+.sql-editor textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+label.inline { flex-direction: row; align-items: center; gap: 6px; }
+label.inline > span { font-weight: 400; }
+.naming input { flex: 1; min-width: 200px; }
+.grid-scroll { overflow: auto; max-height: 60vh; }
+.result-grid th { position: sticky; top: 0; z-index: 1; white-space: nowrap; }
+.result-grid td { padding: 6px 12px; font-family: var(--mono); font-size: 12.5px;
+  white-space: nowrap; max-width: 420px; overflow: hidden; text-overflow: ellipsis; }
+.result-grid .rownum { color: var(--muted); width: 1%; }
+.col-type { display: block; font-weight: 400; font-size: 11px; color: var(--muted); }
+.null { color: var(--muted); font-style: italic; }
+@media (max-width: 900px) {
+  .sql-layout { grid-template-columns: 1fr; }
+  .sql-tree { position: static; max-height: 280px; }
+}

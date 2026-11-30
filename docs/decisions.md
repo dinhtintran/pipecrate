@@ -407,6 +407,36 @@ is loaded again.
 - Trino's container is limited by `TRINO_MEMORY` (default 2 GB). Its JVM uses 80% of
   that.
 
+## D-023: SQL editor in the app, read-only through Trino access control (Accepted, 2026-11-29)
+
+**Where it lives:** the SQL editor is part of the app (`/api/sql/*`, page `#/sql`). It is
+not a separate tool, so it shares the app's sign-in.
+
+**Read-only:**
+- Editor queries run as the Trino user `pipecrate-reader`. File-based access control
+  (`deploy/trino/rules.json`) gives that user read-only access to the `lakehouse` and
+  `system` catalogs.
+- The app's own work (loads, merges) runs as `pipecrate`, which has full access.
+- Any other Trino user is denied, which includes the CLI's default user. Use
+  `trino --user pipecrate` for admin work.
+- Enforcement is done by Trino rather than by parsing SQL in the app. Parsing misses
+  cases such as `EXPLAIN ANALYZE INSERT ...`.
+- Trino has no authentication yet, so this protects against mistakes in the editor. It is
+  not a security boundary against other containers on the internal network. Only the app
+  reaches Trino.
+
+**Limits:**
+- 1,000 rows per result; the rest is cancelled.
+- 5 minutes per query (Trino's `query_max_execution_time`).
+- Text cells are cut at 2,000 characters.
+- Values are converted to JSON: decimals and times become strings, bytes become hex.
+
+**Editor:** a plain textarea (Tab indents; Ctrl/⌘+Enter runs the selection or the whole
+query). Syntax highlighting can come later, with CodeMirror (MIT).
+
+**Saved queries** are a table in the app's database (name unique, case-insensitive).
+CSV export is built in the browser from the rows shown.
+
 ## Open risks and questions
 
 | Topic | Status / next action |

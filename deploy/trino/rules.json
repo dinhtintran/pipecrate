@@ -1,0 +1,13 @@
+{
+  "catalogs": [
+    {
+      "user": "pipecrate",
+      "allow": "all"
+    },
+    {
+      "user": "pipecrate-reader",
+      "catalog": "(lakehouse|system)",
+      "allow": "read-only"
+    }
+  ]
+}

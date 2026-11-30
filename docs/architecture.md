@@ -26,7 +26,7 @@ place. Rules:
 | Failure alerts | Email, Slack and Telegram channels | Done (M4) |
 | OneLake (one shared store) | SeaweedFS (S3) + Apache Iceberg tables + Lakekeeper (Iceberg REST catalog) | Done (F1) |
 | SQL endpoint | Trino over the lakehouse | Done (F1); used by the app |
-| SQL editor | Built into the app | F2 |
+| SQL editor | Built into the app; read-only through Trino access control | Done (F2) |
 | Notebooks | SQL and Python notebooks wired to the lakehouse | F3 |
 | Transformations | SQL with merge/overwrite/append and a schedule | F4 |
 | Dashboards | Apache Superset, with the app's sign-in | F5 |
@@ -45,6 +45,7 @@ place. Rules:
 | `src/pipecrate/runner.py`, `worker.py` | Runner thread (claims runs, starts one worker process per run, cancels); worker runs dlt |
 | `src/pipecrate/schedule.py`, `scheduler.py` | Schedule rules and next times; queuing due runs |
 | `src/pipecrate/notifier.py` | Which run outcomes send messages, and delivery |
+| `src/pipecrate/sql.py`, `routes/sql.py` | SQL editor: read-only queries, browsing, saved queries |
 | `src/pipecrate/lakehouse.py` | Catalog setup, dlt's Iceberg destination, Trino client and the upsert MERGE |
 | `web/` | React + Vite UI |
 | `deploy/` | `compose.yaml` (the whole platform), `.env.example`, `install.sh` |
@@ -69,7 +70,8 @@ Work one slice at a time; each ends with something a user can see working.
    notifications~~ Done (D-016 to D-020).
 2. ~~**F1 Lakehouse.** SeaweedFS + Lakekeeper + Trino in `deploy/compose.yaml`; a default
    "Lakehouse" destination; upserts merged by Trino~~ Done (D-022).
-3. **F2 SQL editor.** Browse lakehouse tables, run queries through Trino, save queries.
+3. ~~**F2 SQL editor.** Browse lakehouse tables, run queries through Trino, save queries~~
+   Done (D-023).
 4. **F3 Notebooks.** SQL and Python cells, connected to the lakehouse with no setup.
 5. **F4 Transformations.** SQL models with merge/overwrite/append, on a schedule.
 6. **F5 Dashboards.** Apache Superset connected to Trino, signed in through the app.

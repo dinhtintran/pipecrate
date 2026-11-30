@@ -151,9 +151,34 @@ export interface TelegramChats {
   chats: { id: string; title: string; type: string }[];
 }
 
+export interface SqlColumn { name: string; type: string }
+export interface SqlResult {
+  columns: SqlColumn[];
+  rows: unknown[][];
+  rowCount: number;
+  truncated: boolean;
+  elapsedMs: number;
+}
+export interface SqlTable { name: string; columns: SqlColumn[] }
+export interface SqlSchemaTree {
+  catalog: string;
+  truncated: boolean;
+  schemas: { name: string; tables: SqlTable[] }[];
+}
+export interface SavedQuery {
+  id: number;
+  name: string;
+  sql: string;
+  schema: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+export interface SavedQueryInput { name: string; sql: string; schema: string | null }
+
 export class ApiError extends Error {
   constructor(public status: number, message: string,
-              public fields: Record<string, string> = {}) {
+              public fields: Record<string, string> = {},
+              public detail: Record<string, unknown> = {}) {
     super(message);
   }
 }
@@ -173,7 +198,8 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   if (!response.ok) {
     const detail = data.detail;
     if (detail && typeof detail === "object" && !Array.isArray(detail)) {
-      throw new ApiError(response.status, detail.message ?? "Request failed.", detail.fields ?? {});
+      throw new ApiError(response.status, detail.message ?? "Request failed.", detail.fields ?? {},
+                         detail);
     }
     const text = typeof detail === "string" ? detail
       : Array.isArray(detail) ? "Please check the form and try again."
@@ -215,6 +241,16 @@ export const api = {
   resume: (id: number) => request<ConnectionInfo>("POST", `/api/connections/${id}/resume`),
   previewSchedule: (schedule: Schedule) =>
     request<SchedulePreview>("POST", "/api/schedules/preview", { schedule }),
+
+  sqlSchema: () => request<SqlSchemaTree>("GET", "/api/sql/schema"),
+  runSql: (sql: string, schema: string | null, limit = 1000) =>
+    request<SqlResult>("POST", "/api/sql/query", { sql, schema, limit }),
+  queries: () => request<SavedQuery[]>("GET", "/api/queries"),
+  query: (id: number) => request<SavedQuery>("GET", `/api/queries/${id}`),
+  createQuery: (body: SavedQueryInput) => request<SavedQuery>("POST", "/api/queries", body),
+  updateQuery: (id: number, body: SavedQueryInput) =>
+    request<SavedQuery>("PUT", `/api/queries/${id}`, body),
+  deleteQuery: (id: number) => request<void>("DELETE", `/api/queries/${id}`),
 
   sendTest: (channelId: number) =>
     request<Connector>("POST", `/api/channels/${channelId}/send-test`),

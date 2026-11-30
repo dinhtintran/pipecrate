@@ -26,7 +26,8 @@ def stack(tmp_path):
 
 
 def trino(stack: Stack, sql: str) -> str:
-    result = stack.compose("exec", "-T", "trino", "trino", "--output-format", "CSV_UNQUOTED",
+    result = stack.compose("exec", "-T", "trino", "trino", "--user", "pipecrate",
+                           "--output-format", "CSV_UNQUOTED",
                            "--execute", sql)
     return result.stdout.strip()
 
@@ -109,3 +110,27 @@ def test_load_into_the_lakehouse_and_query_with_trino(stack):
     assert reload["status"] == "succeeded", reload
     assert reload["tables"] == {"shop_customers": 3, "shop_events": 2, "shop_logs": 2}
     assert trino(stack, "SELECT count(*) FROM lakehouse.raw.shop_customers") == "3"
+
+    # SQL editor: browse without internal tables, query, and read-only enforcement by Trino.
+    tree = client.get("/api/sql/schema").json()
+    [raw] = [s for s in tree["schemas"] if s["name"] == "raw"]
+    assert sorted(t["name"] for t in raw["tables"]) == ["shop_customers", "shop_events",
+                                                         "shop_logs"]
+    result = client.post("/api/sql/query", json={
+        "sql": "SELECT id, name, city FROM shop_customers ORDER BY id;", "schema": "raw"}).json()
+    assert [c["name"] for c in result["columns"]] == ["id", "name", "city"]
+    assert result["rows"] == [[1, "An", "HCM"], [2, "Binh 2", None], [3, "Chi", None]]
+    limited = client.post("/api/sql/query", json={
+        "sql": "SELECT * FROM UNNEST(sequence(1, 50))", "limit": 10}).json()
+    assert limited["rowCount"] == 10 and limited["truncated"] is True
+    bad = client.post("/api/sql/query", json={"sql": "SELECT\n  nope FROM shop_customers",
+                                              "schema": "raw"})
+    assert bad.status_code == 400 and bad.json()["detail"]["line"] == 2
+    for statement in ("DROP TABLE raw.shop_events", "INSERT INTO raw.shop_events VALUES (9, 'x')"):
+        denied = client.post("/api/sql/query", json={"sql": statement})
+        assert denied.status_code == 400, denied.text
+        assert "read-only" in denied.json()["detail"]["message"]
+    assert trino(stack, "SELECT count(*) FROM lakehouse.raw.shop_events") == "2"
+    saved = client.post("/api/queries", json={"name": "Customers", "schema": "raw",
+                                              "sql": "SELECT * FROM shop_customers"})
+    assert saved.status_code == 201

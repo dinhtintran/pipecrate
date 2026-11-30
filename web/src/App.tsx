@@ -8,6 +8,7 @@ import { ConnectorList, ConnectorPicker } from "./pages/connectors/ConnectorList
 import { Login } from "./pages/Login";
 import { Overview } from "./pages/Overview";
 import { RunDetail, RunList } from "./pages/runs/RunPages";
+import { SqlPage } from "./pages/sql/SqlPage";
 
 export const NAV = [
   { id: "overview", label: "Overview" },
@@ -15,6 +16,7 @@ export const NAV = [
   { id: "sources", label: "Sources" },
   { id: "destinations", label: "Destinations" },
   { id: "runs", label: "Runs" },
+  { id: "sql", label: "SQL" },
   { id: "channels", label: "Notifications" },
 ] as const;
 
@@ -97,6 +99,10 @@ function page(top: string, sub: string | undefined, extra: string | undefined, u
       if (id && extra === "edit") return <ConnectionEditor key={`edit-${id}`} id={id} />;
       if (id) return <ConnectionDetail key={id} id={id} />;
       return <ConnectionList />;
+    }
+    case "sql": {
+      const id = toId(sub);
+      return <SqlPage key={id ?? "new"} id={id ?? undefined} />;
     }
     case "runs": {
       const id = toId(sub);

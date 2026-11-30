@@ -7,7 +7,8 @@ How to use PipeCrate once it is installed (see the README). Version 0.1.0 provid
 - **Destinations**: the built-in Lakehouse (default), or PostgreSQL;
 - **Connections**: pick tables, how each one syncs, and when it runs;
 - **Runs**: Run now, full reload, cancel, run history with row counts and logs;
-- **Notifications**: email, Slack or Telegram when a connection fails.
+- **Notifications**: email, Slack or Telegram when a connection fails;
+- **SQL**: query the lakehouse, save queries, download results as CSV.
 
 ## Open it
 
@@ -35,8 +36,8 @@ A destination is where connections load data.
 PipeCrate creates a destination named **Lakehouse** on first start. Pick it for new
 connections.
 
-- Tables are stored as Apache Iceberg tables in the platform's own storage. They are
-  queried with SQL through Trino; a SQL editor in the app comes next.
+- Tables are stored as Apache Iceberg tables in the platform's own storage. Query them
+  on the **SQL** page.
 - The only setting is the **schema** (default `raw`).
 - Upsert tables are first written to a hidden staging table (`_pc_stage_<table>`), then
   merged by primary key. A column added in the source appears in the lakehouse table on
@@ -138,6 +139,31 @@ Each connection runs on one of these:
   - Tables the run already finished keep their new rows, and the next run continues from
     there.
   - A run that does not stop within 15 seconds is killed.
+
+## SQL
+
+The **SQL** page queries the lakehouse with Trino's SQL dialect.
+
+- **Tables:** the left side lists schemas, tables and columns.
+  - **Preview** shows a table's first 100 rows.
+  - Clicking a column inserts its name into the query.
+  - Staging and bookkeeping tables are hidden.
+- **Run:** press **Run**, or Ctrl+Enter (⌘+Enter on a Mac).
+  - When text is selected, only the selection runs.
+  - **Default schema** lets you write `shop_orders` instead of `raw.shop_orders`.
+- **Results:**
+  - At most 1,000 rows are shown. Add a `LIMIT` or a filter to see other rows.
+  - A query stops after 5 minutes.
+  - **Download CSV** saves the rows shown.
+- **Errors** show the line and column, and the cursor jumps there.
+- **Saved queries:**
+  - **Save…** names the query.
+  - Open saved queries from the list at the top. Each has its own address
+    (`#/sql/<id>`), so it can be bookmarked.
+  - The unsaved query you are typing is kept in this browser.
+- **Read-only:** the editor can read tables but not change them. Trino rejects
+  `INSERT`, `DROP` and similar statements from the editor. Creating tables from SQL comes
+  with transformations.
 
 ## Notifications
 
