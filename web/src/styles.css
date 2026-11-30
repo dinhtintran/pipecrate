@@ -145,10 +145,15 @@ input.mono, .mono { font-family: var(--mono); font-size: 12.5px; }
 .sidebar { grid-area: nav; background: var(--sidebar); border-right: 1px solid var(--border);
   padding: 16px 9px; position: sticky; top: var(--bar-height);
   height: calc(100dvh - var(--bar-height)); overflow-y: auto; }
-.brand { display: flex; gap: 8px; align-items: center; color: var(--text); }
+.brand { display: flex; gap: 9px; align-items: center; color: var(--text); }
 .brand:hover { text-decoration: none; }
-.logo { width: 26px; height: 26px; flex: none; display: block; }
-.brand-name { font-weight: 650; font-size: 15px; letter-spacing: -.025em; }
+.logo { width: 30px; height: 30px; flex: none; display: block; }
+.brand-name { font-weight: 700; font-size: 17px; letter-spacing: -.03em; line-height: 1; }
+.brand-accent { color: #0369a1; }
+@media (prefers-color-scheme: dark) { .brand-accent { color: #38bdf8; } }
+.auth-card .brand { gap: 11px; }
+.auth-card .logo { width: 40px; height: 40px; }
+.auth-card .brand-name { font-size: 22px; }
 .nav { display: flex; flex-direction: column; gap: 15px; }
 .nav-group { display: flex; flex-direction: column; gap: 1px; }
 .nav-label { font-size: 11.5px; font-weight: 600; color: var(--muted); padding: 0 10px 5px; }

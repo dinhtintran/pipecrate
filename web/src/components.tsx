@@ -170,14 +170,12 @@ export function usePolling(load: () => void, active: boolean, ms: number) {
   }, [load, active, ms]);
 }
 
-/** The PipeCrate mark: a crate with data flowing through it. */
+/** The PipeCrate mark (public/logo.svg: a crate with data pipes flowing in; it follows the
+ * light or dark color scheme by itself) and the wordmark, "Crate" in deep sky blue. */
 export function Logo() {
-  return (
-    <svg className="logo" viewBox="0 0 32 32" aria-hidden>
-      <rect width="32" height="32" rx="8" fill="var(--accent)" />
-      <path d="M9 11.5h14M9 16h14M9 20.5h9" stroke="#fff" strokeWidth="2.4"
-            strokeLinecap="round" />
-      <circle cx="22.5" cy="20.5" r="2" fill="#fff" />
-    </svg>
-  );
+  return <img className="logo" src="/logo.svg" alt="" />;
+}
+
+export function Wordmark() {
+  return <span className="brand-name">Pipe<span className="brand-accent">Crate</span></span>;
 }

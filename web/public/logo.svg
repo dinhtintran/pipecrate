@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="11 10 78 81">
+  <style>
+    .n { fill: #0B2A52; stroke: #0B2A52; } .h { fill: #061A3D; stroke: #0B2A52; }
+    .p { stroke: #1F6FE5; } .f { fill: #16BEF5; stroke: #16BEF5; } .s { stroke: #0B2A52; }
+    .d { fill: #22EEF5; stroke: #0B2A52; }
+    @media (prefers-color-scheme: dark) {
+      .n, .h { stroke: #1E4F8F; } .n { fill: #1E4F8F; } .h { fill: #0A2550; }
+      .s, .d { stroke: #1E4F8F; } .p { stroke: #3B8BFF; }
+    }
+  </style>
+  <g stroke-linejoin="round" stroke-linecap="round">
+    <path class="h" d="M22 51 L50 38 L78 51 L50 64 Z" stroke-width="5"/>
+    <g class="p" fill="none" stroke-width="5.5">
+      <path d="M33 33 H36.5 C42.5 33 43 36.5 43 40.5 C43 46.5 47 47 47 53 V60"/>
+      <path d="M67 33 H63.5 C57.5 33 57 36.5 57 40.5 C57 46.5 53 47 53 53 V60"/>
+      <path d="M50 27 V62"/>
+    </g>
+    <path class="n" d="M22 51 L32 55.6 L50 64 L68 55.6 L78 51 V74 L50 88 L22 74 Z" stroke-width="5"/>
+    <path class="f" d="M27.5 58.5 L45.5 67 V81.5 L27.5 72.5 Z" stroke-width="2"/>
+    <path class="f" d="M72.5 58.5 L54.5 67 V81.5 L72.5 72.5 Z" stroke-width="2"/>
+    <path class="s" d="M24 65.2 L42.5 73.9 M76 65.2 L57.5 73.9" stroke-width="3"/>
+  </g>
+  <g class="d" stroke-width="4.5">
+    <circle cx="50" cy="19.5" r="6.5"/><circle cx="26.5" cy="33" r="6.5"/><circle cx="73.5" cy="33" r="6.5"/>
+  </g>
+</svg>

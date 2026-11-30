@@ -4,7 +4,7 @@ import {
 } from "@phosphor-icons/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, SESSION_EXPIRED, type ConnectorKind, type Role, type User } from "./api";
-import { Logo } from "./components";
+import { Logo, Wordmark } from "./components";
 import { Account } from "./pages/Account";
 import { ConnectionEditor } from "./pages/connections/ConnectionEditor";
 import { ConnectionDetail, ConnectionList } from "./pages/connections/ConnectionPages";
@@ -132,7 +132,7 @@ export function App() {
           {menuOpen ? <X size={19} aria-hidden /> : <List size={19} aria-hidden />}
         </button>
         <a href={`#/${home}`} className="brand" onClick={() => setMenuOpen(false)}>
-          <Logo /><span className="brand-name">PipeCrate</span>
+          <Logo /><Wordmark />
         </a>
         <div className="user-box">
           <a href="#/account" className={`account-link${top === "account" ? " active" : ""}`}

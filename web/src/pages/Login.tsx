@@ -1,6 +1,6 @@
 import { type FormEvent, useState } from "react";
 import { api, message, type User } from "../api";
-import { Logo } from "../components";
+import { Logo, Wordmark } from "../components";
 
 export function Login({ onSignedIn }: { onSignedIn: (user: User) => void }) {
   const [username, setUsername] = useState("admin");
@@ -27,7 +27,7 @@ export function Login({ onSignedIn }: { onSignedIn: (user: User) => void }) {
       <form className="card auth-card" onSubmit={submit}>
         <div className="brand">
           <Logo />
-          <span className="brand-name">PipeCrate</span>
+          <Wordmark />
         </div>
         <h1>Sign in</h1>
         {error && <div className="banner error" role="alert">{error}</div>}
