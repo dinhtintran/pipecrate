@@ -3,7 +3,7 @@ import {
   api, ApiError, type Connector, connectorApi, type DiscoveredTable, type Discovery, message,
   type Schedule, type SyncMode, type TableSync,
 } from "../../api";
-import { go } from "../../components";
+import { go, TypeMark } from "../../components";
 import { ScheduleField } from "./ScheduleField";
 
 const MODES: { id: SyncMode; label: string; help: string }[] = [
@@ -134,7 +134,7 @@ export function ConnectionEditor({ id }: { id?: number }) {
         <h1>New connection</h1>
         <section className="card empty-state">
           <p>A connection needs a source and a destination first.</p>
-          <div className="row">
+          <div className="row wrap">
             {!sources.length && <button className="primary" onClick={() => go("#/sources/new")}>
               Add a source</button>}
             {!destinations.length && <button onClick={() => go("#/destinations/new")}>
@@ -153,29 +153,36 @@ export function ConnectionEditor({ id }: { id?: number }) {
         <h1>{id ? "Edit connection" : "New connection"}</h1>
         <p className="muted">Choose where data comes from, where it goes, and which tables to copy.</p>
       </header>
-      <form className="stack" onSubmit={save} noValidate>
-        {error && <div className="banner error" role="alert">{error}</div>}
-        <section className="card form">
+      {error && <div className="banner error" role="alert">{error}</div>}
+      <form className="settings-layout connection-form" onSubmit={save} noValidate>
+        <section className="card form connection-endpoints">
+          <h3>Source and destination</h3>
           <div className="fields">
             <label>
               <span>Source</span>
-              <select value={sourceId ?? ""} onChange={(e) => {
-                setSourceId(Number(e.target.value) || null);
-                setSchema(undefined);
-                setSaved(null);
-              }}>
-                <option value="" disabled>Choose a source</option>
-                {sources?.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.typeTitle})</option>)}
-              </select>
+              <span className="row connector-select">
+                {source && <TypeMark type={source.type} />}
+                <select value={sourceId ?? ""} onChange={(e) => {
+                  setSourceId(Number(e.target.value) || null);
+                  setSchema(undefined);
+                  setSaved(null);
+                }}>
+                  <option value="" disabled>Choose a source</option>
+                  {sources?.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.typeTitle})</option>)}
+                </select>
+              </span>
               {fieldErrors.sourceId && <span className="field-error">{fieldErrors.sourceId}</span>}
             </label>
             <label>
               <span>Destination</span>
-              <select value={destinationId ?? ""}
-                      onChange={(e) => setDestinationId(Number(e.target.value) || null)}>
-                <option value="" disabled>Choose a destination</option>
-                {destinations?.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-              </select>
+              <span className="row connector-select">
+                {destination && <TypeMark type={destination.type} />}
+                <select value={destinationId ?? ""}
+                        onChange={(e) => setDestinationId(Number(e.target.value) || null)}>
+                  <option value="" disabled>Choose a destination</option>
+                  {destinations?.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                </select>
+              </span>
               {fieldErrors.destinationId && <span className="field-error">{fieldErrors.destinationId}</span>}
             </label>
             <label>
@@ -197,7 +204,7 @@ export function ConnectionEditor({ id }: { id?: number }) {
           </div>
         </section>
 
-        <section className="card flush">
+        <section className="card flush connection-tables">
           <div className="table-tools">
             <h3>Tables</h3>
             {discovery && discovery.schemas.length > 1 && (
@@ -270,20 +277,32 @@ export function ConnectionEditor({ id }: { id?: number }) {
                 </tbody>
               </table>
             )}
-          <p className="muted small pad">
-            <strong>Replace</strong> copies everything each run. <strong>Append</strong> and{" "}
-            <strong>Upsert</strong> read only rows whose cursor column (usually <code>updated_at</code>)
-            is newer than last time; Upsert also replaces changed rows by primary key.
-          </p>
           {fieldErrors.tables && <p className="field-error pad">{fieldErrors.tables}</p>}
         </section>
 
-        <section className="card form">
-          {schedule && <ScheduleField value={schedule} onChange={setSchedule}
-                                      error={fieldErrors.schedule} />}
-        </section>
+        <aside className="stack connection-sidebar" aria-label="Schedule and sync guide">
+          {schedule && (
+            <section className="card form">
+              <ScheduleField value={schedule} onChange={setSchedule} error={fieldErrors.schedule} />
+            </section>
+          )}
+          <section className="card settings-guide">
+            <h3>Sync modes</h3>
+            <dl>
+              {MODES.map((mode) => (
+                <div key={mode.id}>
+                  <dt className="small">{mode.label}</dt>
+                  <dd className="muted small">{mode.help}</dd>
+                </div>
+              ))}
+            </dl>
+            <p className="muted small">
+              Append and upsert need a cursor such as <code>updated_at</code>. Upsert also needs a primary key.
+            </p>
+          </section>
+        </aside>
 
-        <div className="row between">
+        <div className="row between wrap connection-actions">
           <span className="small error-text">
             {missingCursor.length > 0 && `Choose a cursor column for: ${missingCursor.join(", ")}`}
           </span>

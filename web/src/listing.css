@@ -1,0 +1,75 @@
+/* List pages: status chips, the search/filter toolbar, status filters and flat tables. */
+
+/* Outlined status chip with an icon (Success, Failed, Running, Skipped...). */
+.chip { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px;
+  border-radius: 6px; border: 1px solid var(--border-strong); background: var(--surface-2);
+  color: var(--text-2); font-size: 12.5px; font-weight: 500; white-space: nowrap; line-height: 1; }
+.chip-ok { color: var(--ok); background: var(--ok-bg); border-color: var(--ok-line); }
+.chip-error { color: var(--error); background: var(--error-bg); border-color: var(--error-line); }
+.chip-info { color: var(--info); background: var(--info-bg); border-color: var(--info-line); }
+.chip-warn { color: var(--warn); background: var(--warn-bg); border-color: var(--warn-line); }
+.chip-neutral { color: var(--muted); }
+.chip-count { font-weight: 600; font-variant-numeric: tabular-nums; margin-left: 3px; }
+.spin { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* A small neutral tag next to a name: "3 tables", "shop_", "Python". */
+.tag { display: inline-flex; align-items: center; height: 22px; padding: 0 7px; border-radius: 5px;
+  border: 1px solid var(--border); background: var(--surface); color: var(--text-2);
+  font-size: 12px; white-space: nowrap; }
+.tags { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+
+/* Toolbar: search, filters, clear. */
+.toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.search { position: relative; flex: 1 1 260px; min-width: 0; max-width: 440px; display: block; }
+.search input { padding-right: 34px; }
+.search svg { position: absolute; right: 11px; top: 50%; transform: translateY(-50%);
+  color: var(--muted); pointer-events: none; }
+input[type="search"]::-webkit-search-cancel-button { display: none; }
+select.filter { width: auto; flex: 0 1 200px; min-width: 150px; color: var(--muted); }
+select.filter.set { color: var(--text); border-color: var(--accent-line); background-color: var(--accent-soft); }
+.toolbar .ghost { margin-left: auto; }
+
+/* Status filter chips with counts. */
+.status-filter { display: flex; gap: 8px; flex-wrap: wrap; }
+.status-filter button { height: auto; padding: 0; border: 0; background: none; box-shadow: none;
+  border-radius: 7px; }
+.status-filter button:hover:not(:disabled) { background: none; }
+.status-filter button:hover .chip { filter: brightness(.97); }
+.status-filter button.on .chip { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px currentColor; }
+.status-filter button:not(.on) .chip { opacity: .92; }
+
+/* Sortable column headers. */
+th button.sort { height: auto; padding: 0; border: 0; background: none; box-shadow: none; gap: 4px;
+  font: inherit; color: inherit; }
+th button.sort:hover:not(:disabled) { background: none; color: var(--accent); }
+th button.sort svg { color: var(--faint); }
+th[aria-sort="ascending"] button.sort svg, th[aria-sort="descending"] button.sort svg { color: var(--accent); }
+
+/* Full-width list table with its own horizontal scroll on smaller displays. */
+.list-table { width: 100%; overflow-x: auto; background: var(--surface);
+  border: 1px solid var(--border); border-radius: var(--r-md); }
+.list-table .table td { padding: 10px 12px; }
+.list-table .table th { padding: 9px 12px; background: var(--surface-2); }
+.list-table .table td:first-child, .list-table .table th:first-child { padding-left: 16px; }
+.list-table .table td.freq { max-width: 170px; white-space: normal; }
+.list-table .table td .name { font-weight: 600; color: var(--text); }
+.list-table .table td .name:hover { color: var(--accent); text-decoration: none; }
+.table td a.ref, a.ref { display: inline-flex; align-items: center; gap: 8px; color: var(--accent);
+  font-weight: 450; }
+.table td a.ref:hover { text-decoration: none; color: var(--accent-hover); }
+.list-table .table td:first-child { min-width: 10rem; overflow-wrap: anywhere; }
+.table td a.ref { white-space: nowrap; }
+.ref .mark { width: 22px; height: 22px; border-radius: 6px; font-size: 9.5px; }
+.list-empty { padding: 48px 16px; text-align: center; color: var(--muted); }
+.list-foot { color: var(--muted); font-size: 12.5px; padding: 4px 2px; }
+.cell-sub { display: block; color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+.btn-icon, button.btn-icon { width: 30px; padding: 0; }
+
+@media (max-width: 760px) {
+  .toolbar .search { flex-basis: 100%; max-width: none; }
+  .toolbar select.filter { flex: 1 1 8rem; min-width: 0; }
+  .connections-table .table td, .connections-table .table th { padding-inline: 8px; }
+  .connections-table .table td:first-child { min-width: 7.25rem; }
+  .connections-table .table td a.ref { white-space: normal; overflow-wrap: anywhere; }
+}

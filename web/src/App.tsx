@@ -1,5 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
+import {
+  BellSimple, ClockCounterClockwise, Database, FlowArrow, Function, type Icon, List, Notebook,
+  SidebarSimple, SignOut, SquaresFour, TerminalWindow, TrayArrowDown, X,
+} from "@phosphor-icons/react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type ConnectorKind, type User } from "./api";
+import { Logo } from "./components";
 import { Account } from "./pages/Account";
 import { ConnectionEditor } from "./pages/connections/ConnectionEditor";
 import { ConnectionDetail, ConnectionList } from "./pages/connections/ConnectionPages";
@@ -15,17 +20,26 @@ import { TransformationDetail } from "./pages/transformations/TransformationDeta
 import { TransformationEditor } from "./pages/transformations/TransformationEditor";
 import { TransformationList } from "./pages/transformations/TransformationList";
 
-export const NAV = [
-  { id: "overview", label: "Overview" },
-  { id: "connections", label: "Connections" },
-  { id: "transformations", label: "Transformations" },
-  { id: "sources", label: "Sources" },
-  { id: "destinations", label: "Destinations" },
-  { id: "runs", label: "Runs" },
-  { id: "sql", label: "SQL" },
-  { id: "notebooks", label: "Notebooks" },
-  { id: "channels", label: "Notifications" },
-] as const;
+type NavItem = { id: string; label: string; icon: Icon };
+
+/** Grouped by the flow of work: bring data in, shape and explore it, then watch it. */
+const NAV: { label: string | null; items: NavItem[] }[] = [
+  { label: null, items: [{ id: "overview", label: "Overview", icon: SquaresFour }] },
+  { label: "Ingest", items: [
+    { id: "connections", label: "Connections", icon: FlowArrow },
+    { id: "sources", label: "Sources", icon: Database },
+    { id: "destinations", label: "Destinations", icon: TrayArrowDown },
+  ] },
+  { label: "Analyze", items: [
+    { id: "transformations", label: "Transformations", icon: Function },
+    { id: "sql", label: "SQL", icon: TerminalWindow },
+    { id: "notebooks", label: "Notebooks", icon: Notebook },
+  ] },
+  { label: "Monitor", items: [
+    { id: "runs", label: "Runs", icon: ClockCounterClockwise },
+    { id: "channels", label: "Notifications", icon: BellSimple },
+  ] },
+];
 
 function currentRoute(): string {
   return window.location.hash.replace(/^#\/?/, "") || "overview";
@@ -39,9 +53,16 @@ const toId = (value?: string) => {
 export function App() {
   const [user, setUser] = useState<User | null | undefined>(undefined);
   const [route, setRoute] = useState(currentRoute);
+  const [compact, setCompact] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const workspace = useRef<HTMLElement>(null);
 
   useEffect(() => {
-    const onHash = () => setRoute(currentRoute());
+    const onHash = () => {
+      setRoute(currentRoute());
+      setMenuOpen(false);
+    };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
@@ -62,31 +83,65 @@ export function App() {
 
   const [top, sub, extra] = route.split("/");
   return (
-    <div className="shell">
-      <aside className="sidebar">
-        <div className="brand">
-          <span className="logo" aria-hidden>▣</span>
-          <span className="brand-name">PipeCrate</span>
+    <div className={`shell${compact ? " compact-nav" : ""}${menuOpen ? " menu-open" : ""}`}
+         onKeyDown={(event) => {
+           if (event.key === "Escape" && menuOpen) {
+             setMenuOpen(false);
+             menuButton.current?.focus();
+           }
+         }}>
+      <button className="skip-link" onClick={() => workspace.current?.focus()}>
+        Skip to content
+      </button>
+      <header className="workspace-bar">
+        <button className="icon-btn desktop-menu" type="button" aria-label="Compact navigation"
+                title={compact ? "Expand navigation" : "Collapse navigation"}
+                aria-controls="workspace-nav" aria-pressed={compact}
+                onClick={() => setCompact((value) => !value)}>
+          <SidebarSimple size={19} aria-hidden />
+        </button>
+        <button ref={menuButton} className="icon-btn mobile-menu" type="button" aria-label="Menu"
+                aria-controls="workspace-nav" aria-expanded={menuOpen}
+                onClick={() => setMenuOpen((value) => !value)}>
+          {menuOpen ? <X size={19} aria-hidden /> : <List size={19} aria-hidden />}
+        </button>
+        <a href="#/overview" className="brand" onClick={() => setMenuOpen(false)}>
+          <Logo /><span className="brand-name">PipeCrate</span>
+        </a>
+        <div className="user-box">
+          <a href="#/account" className={`account-link${top === "account" ? " active" : ""}`}
+             aria-label={`Account for ${user.username}`} title="Account"
+             aria-current={top === "account" ? "page" : undefined}
+             onClick={() => setMenuOpen(false)}>
+            <span className="avatar" aria-hidden>{user.username.slice(0, 1).toUpperCase()}</span>
+            <span>{user.username}</span>
+          </a>
+          <button className="icon-btn" onClick={signOut} title="Sign out" aria-label="Sign out">
+            <SignOut size={17} aria-hidden />
+          </button>
         </div>
+      </header>
+      <aside className="sidebar" id="workspace-nav">
         <nav className="nav" aria-label="Main">
-          {NAV.map((item) => (
-            <a key={item.id} href={`#/${item.id}`}
-               className={`nav-link${top === item.id ? " active" : ""}`}
-               aria-current={top === item.id ? "page" : undefined}>
-              {item.label}
-            </a>
+          {NAV.map((group) => (
+            <div className="nav-group" key={group.label ?? "home"}>
+              {group.label && <span className="nav-label">{group.label}</span>}
+              {group.items.map(({ id, label, icon: ItemIcon }) => (
+                <a key={id} href={`#/${id}`} className={`nav-link${top === id ? " active" : ""}`}
+                   aria-current={top === id ? "page" : undefined} aria-label={label} title={label}
+                   onClick={() => {
+                     if (menuOpen) workspace.current?.focus();
+                     setMenuOpen(false);
+                   }}>
+                  <ItemIcon size={17} weight={top === id ? "fill" : "regular"} aria-hidden />
+                  <span>{label}</span>
+                </a>
+              ))}
+            </div>
           ))}
         </nav>
-        <div className="grow" />
-        <div className="user-box">
-          <a href="#/account" className={`nav-link${top === "account" ? " active" : ""}`}>
-            <span className="avatar" aria-hidden>{user.username.slice(0, 1).toUpperCase()}</span>
-            {user.username}
-          </a>
-          <button className="link small" onClick={signOut}>Sign out</button>
-        </div>
       </aside>
-      <main className="main">{page(top, sub, extra, user, setUser)}</main>
+      <main ref={workspace} className="main" tabIndex={-1}>{page(top, sub, extra, user, setUser)}</main>
     </div>
   );
 }
@@ -127,7 +182,7 @@ function page(top: string, sub: string | undefined, extra: string | undefined, u
       return id ? <RunDetail key={id} id={id} /> : <RunList />;
     }
     default:
-      return <Overview user={user} />;
+      return <Overview />;
   }
 }
 

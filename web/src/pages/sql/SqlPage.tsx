@@ -1,3 +1,4 @@
+import { Play } from "@phosphor-icons/react";
 import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
 import {
   api, ApiError, message, type SavedQuery, type SqlResult, type SqlSchemaTree,
@@ -146,7 +147,7 @@ export function SqlPage({ id }: { id?: number }) {
   }
 
   return (
-    <div className="page wide">
+    <div className="page">
       <header className="page-head row between wrap">
         <div>
           <h1>{saved ? saved.name : "SQL"}{dirty && <span className="muted"> •</span>}</h1>
@@ -174,7 +175,7 @@ export function SqlPage({ id }: { id?: number }) {
             <div className="row between wrap sql-actions">
               <div className="row wrap">
                 <button className="primary" disabled={running} onClick={() => run()}>
-                  {running ? "Running…" : "Run"}</button>
+                  {running ? "Running…" : <><Play size={13} weight="fill" aria-hidden />Run</>}</button>
                 <label className="inline">
                   <span className="muted small">Default schema</span>
                   <select className="auto" value={schema ?? ""}

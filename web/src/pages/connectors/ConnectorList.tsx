@@ -1,8 +1,12 @@
+import { Plus } from "@phosphor-icons/react";
 import { useCallback, useEffect, useState } from "react";
 import {
   api, type Catalog, type Connector, connectorApi, type ConnectorKind, message,
 } from "../../api";
-import { go, TestStatus, TypeMark, when } from "../../components";
+import {
+  absolute, type ChipStatus, go, StatusChip, TypeMark, when,
+} from "../../components";
+import { count, FilterSelect, matches, SearchBox, StatusFilter, Toolbar } from "../../listing";
 import { KINDS } from "./kinds";
 
 export function ConnectorList({ of }: { of: ConnectorKind }) {
@@ -41,15 +45,27 @@ export function ConnectorList({ of }: { of: ConnectorKind }) {
     }
   }
 
+  const [query, setQuery] = useState("");
+  const [type, setType] = useState("");
+  const [status, setStatus] = useState("");
+  const statusOf = (d: Connector): ChipStatus => {
+    const check = channels ? d.lastSent ?? (d.lastTest && !d.lastTest.ok ? d.lastTest : null)
+      : d.lastTest;
+    return !check ? "untested" : check.ok ? "working" : "failing";
+  };
+  const checkedAt = (d: Connector) => (channels ? d.lastSent?.at : d.lastTest?.at) ?? null;
+  const base = (rows ?? []).filter((d) => matches(query, d.name, d.typeTitle, d.target)
+    && (!type || d.type === type));
+  const counts = count(base, statusOf);
+  const visible = base.filter((d) => !status || statusOf(d) === status);
+  const types = [...new Map((rows ?? []).map((d) => [d.type, d.typeTitle])).entries()]
+    .map(([value, label]) => ({ value, label }));
   const platform = of === "destinations" ? catalog?.platform : null;
   return (
-    <div className="page">
+    <div className="page list">
       <header className="page-head row between">
-        <div>
-          <h1>{meta.title}</h1>
-          <p className="muted">{meta.blurb}</p>
-        </div>
-        <button className="primary" onClick={() => go(`#/${of}/new`)}>Add {meta.singular}</button>
+        <h1>{meta.title}</h1>
+        <button className="primary" onClick={() => go(`#/${of}/new`)}><Plus size={15} weight="bold" aria-hidden />Add {meta.singular}</button>
       </header>
       {error && <div className="banner error">{error}</div>}
       {notice && <div className="banner ok" role="status">{notice}</div>}
@@ -67,48 +83,56 @@ export function ConnectorList({ of }: { of: ConnectorKind }) {
           </div>
         </section>
       ) : (
-        <section className="card flush">
-          <table className="table">
-            <thead>
-              <tr><th>Name</th><th className="hide-sm">Where</th>
-                <th>{channels ? "Last message" : "Status"}</th><th /></tr>
-            </thead>
-            <tbody>
-              {rows.map((d) => (
-                <tr key={d.id}>
-                  <td>
-                    <a className="name-cell" href={`#/${of}/${d.id}`}>
-                      <TypeMark type={d.type} />
-                      <span>
-                        <strong>{d.name}</strong>
-                        <span className="muted small block">{d.typeTitle}</span>
-                      </span>
-                    </a>
-                  </td>
-                  <td className="small hide-sm">{d.target}</td>
-                  <td>
-                    {channels ? <SentStatus channel={d} /> : <>
-                      <TestStatus last={d.lastTest} />
-                      {d.lastTest && !d.lastTest.ok && (
-                        <div className="small error-text clamp">{d.lastTest.message}</div>
+        <>
+          <Toolbar active={!!(query || type || status)}
+                   onClear={() => { setQuery(""); setType(""); setStatus(""); }}>
+            <SearchBox value={query} onChange={setQuery} placeholder={`Search ${of} by name or address`} />
+            <FilterSelect label="Type" value={type} onChange={setType} options={types} />
+          </Toolbar>
+          <StatusFilter order={["working", "failing", "untested"]} counts={counts} value={status}
+                        onChange={setStatus} />
+          <div className="list-table">
+            <table className="table">
+              <thead>
+                <tr><th>Name</th><th className="hide-sm">{channels ? "Sends to" : "Address"}</th>
+                  <th>Status</th><th className="hide-sm">{channels ? "Last message" : "Last checked"}</th><th /></tr>
+              </thead>
+              <tbody>
+                {visible.map((d) => (
+                  <tr key={d.id}>
+                    <td>
+                      <a className="name-cell" href={`#/${of}/${d.id}`}>
+                        <TypeMark type={d.type} />
+                        <span><strong className="name">{d.name}</strong>
+                          <span className="cell-sub">{d.typeTitle}</span></span>
+                      </a>
+                    </td>
+                    <td className="hide-sm">{d.target}</td>
+                    <td>
+                      <StatusChip status={statusOf(d)} />
+                      {statusOf(d) === "failing" && (
+                        <span className="cell-sub error-text clamp"
+                              title={(channels ? d.lastSent?.message : null) ?? d.lastTest?.message}>
+                          {(channels ? d.lastSent?.message : null) ?? d.lastTest?.message}</span>
                       )}
-                    </>}
-                  </td>
-                  <td className="actions-cell">
-                    <button className="small-btn" disabled={testing !== null}
-                            onClick={() => retest(d.id)}>
-                      {testing === d.id ? (channels ? "Sending…" : "Testing…")
-                        : channels ? "Send test" : "Test"}
-                    </button>
-                    <button className="small-btn" onClick={() => go(`#/${of}/${d.id}`)}>
-                      Edit
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </section>
+                    </td>
+                    <td className="hide-sm" title={absolute(checkedAt(d))}>
+                      {checkedAt(d) ? when(checkedAt(d)) : <span className="muted">Never</span>}</td>
+                    <td className="actions-cell">
+                      <button className="small-btn" disabled={testing !== null}
+                              onClick={() => retest(d.id)}>
+                        {testing === d.id ? (channels ? "Sending…" : "Testing…")
+                          : channels ? "Send test" : "Test"}
+                      </button>
+                      <button className="small-btn" onClick={() => go(`#/${of}/${d.id}`)}>Edit</button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {visible.length === 0 && <p className="list-empty">Nothing matches these filters.</p>}
+          </div>
+        </>
       )}
     </div>
   );
@@ -144,20 +168,4 @@ export function ConnectorPicker({ of }: { of: ConnectorKind }) {
       </div>
     </div>
   );
-}
-
-function SentStatus({ channel }: { channel: Connector }) {
-  const sent = channel.lastSent;
-  if (!sent) {
-    return channel.lastTest && !channel.lastTest.ok
-      ? <><span className="badge badge-error">Check failed</span>
-          <div className="small error-text clamp" title={channel.lastTest.message}>
-            {channel.lastTest.message}</div></>
-      : <span className="muted small">Nothing sent yet</span>;
-  }
-  return sent.ok
-    ? <><span className="badge badge-ok">Delivered</span>
-        <span className="muted small block">{when(sent.at)}</span></>
-    : <><span className="badge badge-error">Not delivered</span>
-        <div className="small error-text clamp" title={sent.message}>{sent.message}</div></>;
 }

@@ -115,7 +115,7 @@ export function TransformationEditor({ id }: { id?: number }) {
   }
 
   return (
-    <div className="page wide">
+    <div className="page">
       <header className="page-head">
         <a href={id ? `#/transformations/${id}` : "#/transformations"} className="back">
           ← {id ? "Transformation" : "Transformations"}</a>

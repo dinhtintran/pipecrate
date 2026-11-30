@@ -163,7 +163,7 @@ export function NotebookPage({ id }: { id: number }) {
   );
 
   return (
-    <div className="page wide">
+    <div className="page">
       <header className="page-head">
         <a className="back" href="#/notebooks">← Notebooks</a>
         <div className="row between wrap">

@@ -1,0 +1,36 @@
+Connector logo sources
+
+PostgreSQL — three-color Slonik from https://wiki.postgresql.org/wiki/Logo
+Postgres, PostgreSQL and the Slonik Logo are trademarks or registered trademarks
+of the PostgreSQL Community Association of Canada.
+
+Lakehouse — Apache Iceberg project icon from https://iceberg.apache.org/
+Amazon S3 — AWS Architecture Icons from https://aws.amazon.com/architecture/icons/
+Haravan — site icon from https://www.haravan.com/
+KiotViet — site icon from https://www.kiotviet.vn/
+
+BigQuery, ClickHouse, Facebook, Google Analytics, Google Sheets, HubSpot and
+Shopify — Simple Icons (https://simpleicons.org/).
+
+MySQL, MongoDB and SQL Server — Devicon (https://devicon.dev/).
+
+The MIT License (MIT)
+
+Copyright (c) 2015 konpa
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software is furnished to do so,
+subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.

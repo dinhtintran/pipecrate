@@ -1,3 +1,4 @@
+import { Pause, PencilSimple, Play } from "@phosphor-icons/react";
 import { useCallback, useEffect, useState } from "react";
 import { api, message, type RunInfo, type TransformationInfo } from "../../api";
 import { at, go, isActive, usePolling } from "../../components";
@@ -53,14 +54,14 @@ export function TransformationDetail({ id }: { id: number }) {
           </div>
           <div className="row wrap">
             <button onClick={() => go(`#/transformations/${id}/edit`)} disabled={active}>
-              Edit</button>
+              <PencilSimple size={15} aria-hidden />Edit</button>
             {active && (
               <button className="danger" disabled={busy} onClick={() => setConfirm("cancel")}>
                 Cancel run…</button>
             )}
             <button className="primary" disabled={active || busy}
                     onClick={() => act(() => api.startTransformation(id))}>
-              {active ? "Running…" : "Run now"}
+              {active ? "Running…" : <><Play size={13} weight="fill" aria-hidden />Run now</>}
             </button>
           </div>
         </div>
@@ -97,10 +98,10 @@ export function TransformationDetail({ id }: { id: number }) {
         <div className="row">
           {(!manual || item.afterConnection) && (item.paused ? (
             <button disabled={busy} onClick={() => act(() => api.resumeTransformation(id))}>
-              Resume</button>
+              <Play size={13} weight="fill" aria-hidden />Resume</button>
           ) : (
             <button disabled={busy} onClick={() => act(() => api.pauseTransformation(id))}>
-              Pause</button>
+              <Pause size={14} weight="fill" aria-hidden />Pause</button>
           ))}
           <button onClick={() => go(`#/transformations/${id}/edit`)} disabled={active}>
             Change</button>

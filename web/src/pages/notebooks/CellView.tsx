@@ -1,3 +1,4 @@
+import { Play } from "@phosphor-icons/react";
 import type { KeyboardEvent, Ref } from "react";
 import type { Cell, CellType } from "../../api";
 import { OutputView } from "./OutputView";
@@ -55,7 +56,7 @@ export function CellView({ cell, index, count, running, busy, pythonReady, schem
         <button className="primary small-btn" disabled={!canRun} onClick={onRun}
                 title={cell.type === "python" && !pythonReady ? "Python is not set up"
                   : "Run (Ctrl+Enter); Shift+Enter runs and moves on"}>
-          {running ? "Running…" : "Run"}</button>
+          {running ? "Running…" : <><Play size={13} weight="fill" aria-hidden />Run</>}</button>
         <select className="auto" aria-label="Cell language" value={cell.type}
                 onChange={(e) => onChange({ type: e.target.value as CellType, output: null })}>
           <option value="sql">SQL</option>

@@ -144,7 +144,7 @@ export function ConnectorEditor({ of, type, id }: {
     <span className="field-error" role="alert">{fieldErrors[n]}</span>;
 
   return (
-    <div className="page narrow">
+    <div className="page">
       <header className="page-head">
         <a href={`#/${of}`} className="back">← {meta.title}</a>
         <div className="row">
@@ -152,148 +152,164 @@ export function ConnectorEditor({ of, type, id }: {
           <h1>{existing ? existing.name : `Add ${kind.title}`}</h1>
           {existing && <TestStatus last={existing.lastTest} />}
         </div>
-        <p className="muted">{existing ? existing.target : kind.description}</p>
+        {existing && <p className="muted">{existing.target}</p>}
       </header>
 
-      <form className="card form" onSubmit={save} noValidate>
-        {error && <div className="banner error" role="alert">{error}</div>}
-        {notice && <div className="banner warn" role="status">{notice}</div>}
+      <div className="settings-layout">
+        <form className="card form settings-form" onSubmit={save} noValidate>
+          <h3>Configuration</h3>
+          {error && <div className="banner error" role="alert">{error}</div>}
+          {notice && <div className="banner warn" role="status">{notice}</div>}
 
-        {offerPlatform && (
-          <fieldset className="choice">
-            <legend>Which PostgreSQL?</legend>
-            <label className={`choice-opt ${platform ? "on" : ""}`}>
-              <input type="radio" name="where" checked={platform}
-                     onChange={() => setPlatform(true)} />
-              <span><strong>This platform's PostgreSQL</strong>
-                <span className="muted small block">Already running here. No password needed.</span>
-              </span>
-            </label>
-            <label className={`choice-opt ${!platform ? "on" : ""}`}>
-              <input type="radio" name="where" checked={!platform}
-                     onChange={() => setPlatform(false)} />
-              <span><strong>Another server</strong>
-                <span className="muted small block">Any PostgreSQL you can reach from here.</span>
-              </span>
-            </label>
-          </fieldset>
-        )}
-
-        <label>
-          <span>Name</span>
-          <input value={name} required maxLength={64} placeholder={meta.namePlaceholder}
-                 onChange={(e) => setName(e.target.value)} />
-          {fieldError("name")}
-        </label>
-
-        <div className="fields">
-          {visible.map((f) => {
-            const value = f.secret ? secret[f.name] ?? "" : values[f.name] ?? "";
-            const set = (v: string) => f.secret ? setSecret((s) => ({ ...s, [f.name]: v }))
-              : setValues((s) => ({ ...s, [f.name]: v }));
-            const platformDb = platform && f.name === "database";
-            return (
-              <label key={f.name} className={f.kind === "number" ? "narrow-field" : ""}>
-                <span>{f.label}{!f.required && f.default === null && !platformDb
-                  && <span className="muted"> (optional)</span>}</span>
-                {platformDb ? (
-                  <select value={value} onChange={(e) => set(e.target.value)}>
-                    {catalog.platform!.databases.map((db) => <option key={db}>{db}</option>)}
-                  </select>
-                ) : f.kind === "select" ? (
-                  <select value={value} onChange={(e) => set(e.target.value)}>
-                    {f.options.map((o) => <option key={o}>{o}</option>)}
-                  </select>
-                ) : (
-                  <input value={value} placeholder={f.secret && existing?.hasSecret
-                           ? "Saved; leave blank to keep" : f.placeholder}
-                         type={f.kind === "password" ? "password" : f.kind === "number" ? "number" : "text"}
-                         autoComplete={f.secret ? "new-password" : "off"}
-                         onChange={(e) => set(e.target.value)} />
-                )}
-                {f.help && <span className="muted small">{f.help}</span>}
-                {fieldError(f.name)}
+          {offerPlatform && (
+            <fieldset className="choice">
+              <legend>Which PostgreSQL?</legend>
+              <label className={`choice-opt ${platform ? "on" : ""}`}>
+                <input type="radio" name="where" checked={platform}
+                       onChange={() => setPlatform(true)} />
+                <span><strong>This platform's PostgreSQL</strong>
+                  <span className="muted small block">Already running here. No password needed.</span>
+                </span>
               </label>
-            );
-          })}
-        </div>
+              <label className={`choice-opt ${!platform ? "on" : ""}`}>
+                <input type="radio" name="where" checked={!platform}
+                       onChange={() => setPlatform(false)} />
+                <span><strong>Another server</strong>
+                  <span className="muted small block">Any PostgreSQL you can reach from here.</span>
+                </span>
+              </label>
+            </fieldset>
+          )}
 
-        {kind.id === "telegram" && (
-          <div className="helper">
-            <div className="row between wrap">
-              <span className="muted small">Message the bot in Telegram (or add it to a group and
-                post there), then find the chat here.</span>
-              <button type="button" className="small-btn" disabled={busy !== ""}
-                      onClick={findChats}>
-                {busy === "finding" ? "Looking…" : "Find chats"}
-              </button>
-            </div>
-            {chats && (chats.chats.length === 0 ? (
-              <p className="small muted">No messages to {chats.bot} yet. Send it any message,
-                then press Find chats again.</p>
-            ) : (
-              <ul className="chat-list">
-                {chats.chats.map((c) => (
-                  <li key={c.id}>
-                    <button type="button" className="small-btn"
-                            onClick={() => setValues((v) => ({ ...v, chatId: c.id }))}>
-                      Use
-                    </button>
-                    <span><strong>{c.title}</strong> <span className="muted small">
-                      {c.type} · {c.id}</span></span>
-                  </li>
-                ))}
-              </ul>
-            ))}
+          <label>
+            <span>Name</span>
+            <input value={name} required maxLength={64} placeholder={meta.namePlaceholder}
+                   onChange={(e) => setName(e.target.value)} />
+            {fieldError("name")}
+          </label>
+
+          <div className="fields">
+            {visible.map((f) => {
+              const value = f.secret ? secret[f.name] ?? "" : values[f.name] ?? "";
+              const set = (v: string) => f.secret ? setSecret((s) => ({ ...s, [f.name]: v }))
+                : setValues((s) => ({ ...s, [f.name]: v }));
+              const platformDb = platform && f.name === "database";
+              return (
+                <label key={f.name} className={f.kind === "number" ? "narrow-field" : ""}>
+                  <span>{f.label}{!f.required && f.default === null && !platformDb
+                    && <span className="muted"> (optional)</span>}</span>
+                  {platformDb ? (
+                    <select value={value} onChange={(e) => set(e.target.value)}>
+                      {catalog.platform!.databases.map((db) => <option key={db}>{db}</option>)}
+                    </select>
+                  ) : f.kind === "select" ? (
+                    <select value={value} onChange={(e) => set(e.target.value)}>
+                      {f.options.map((o) => <option key={o}>{o}</option>)}
+                    </select>
+                  ) : (
+                    <input value={value} placeholder={f.secret && existing?.hasSecret
+                             ? "Saved; leave blank to keep" : f.placeholder}
+                           type={f.kind === "password" ? "password" : f.kind === "number" ? "number" : "text"}
+                           autoComplete={f.secret ? "new-password" : "off"}
+                           onChange={(e) => set(e.target.value)} />
+                  )}
+                  {f.help && <span className="muted small">{f.help}</span>}
+                  {fieldError(f.name)}
+                </label>
+              );
+            })}
           </div>
-        )}
 
-        {outcome && <TestReport outcome={outcome} okTitle={meta.okTitle}
-                                failTitle={meta.failTitle} />}
-        {delivery && (
-          <div className={`banner ${delivery.ok ? "ok" : "error"}`} role="status">
-            {delivery.ok ? delivery.message : `Not delivered: ${delivery.message}`}
-          </div>
-        )}
-
-        <div className="row between wrap">
-          <div className="row">
-            <button type="button" disabled={busy !== ""} onClick={test}>
-              {busy === "testing" ? "Checking…" : meta.testLabel}
-            </button>
-            {of === "channels" && existing && (
-              <button type="button" disabled={busy !== ""} onClick={sendTest}
-                      title="Uses the saved settings">
-                {busy === "sending" ? "Sending…" : "Send test message"}
-              </button>
-            )}
-          </div>
-          <button className="primary" disabled={busy !== "" || !name.trim()}>
-            {busy === "saving" ? "Saving and checking…" : existing ? "Save changes" : `Create ${meta.singular}`}
-          </button>
-        </div>
-      </form>
-
-      {existing && (
-        <section className="card danger-zone">
-          <div className="row between">
-            <div>
-              <h3>Delete {meta.singular}</h3>
-              <p className="muted small">{meta.deleteNote}</p>
-            </div>
-            {!confirmDelete ? (
-              <button className="danger" onClick={() => setConfirmDelete(true)}>Delete…</button>
-            ) : (
-              <div className="row">
-                <button onClick={() => setConfirmDelete(false)}>Cancel</button>
-                <button className="danger solid" disabled={busy !== ""} onClick={remove}>
-                  {busy === "deleting" ? "Deleting…" : "Delete permanently"}
+          {kind.id === "telegram" && (
+            <div className="helper">
+              <div className="row between wrap">
+                <span className="muted small">Message the bot in Telegram (or add it to a group and
+                  post there), then find the chat here.</span>
+                <button type="button" className="small-btn" disabled={busy !== ""}
+                        onClick={findChats}>
+                  {busy === "finding" ? "Looking…" : "Find chats"}
                 </button>
               </div>
-            )}
+              {chats && (chats.chats.length === 0 ? (
+                <p className="small muted">No messages to {chats.bot} yet. Send it any message,
+                  then press Find chats again.</p>
+              ) : (
+                <ul className="chat-list">
+                  {chats.chats.map((c) => (
+                    <li key={c.id}>
+                      <button type="button" className="small-btn"
+                              onClick={() => setValues((v) => ({ ...v, chatId: c.id }))}>
+                        Use
+                      </button>
+                      <span><strong>{c.title}</strong> <span className="muted small">
+                        {c.type} · {c.id}</span></span>
+                    </li>
+                  ))}
+                </ul>
+              ))}
+            </div>
+          )}
+
+          {outcome && <TestReport outcome={outcome} okTitle={meta.okTitle}
+                                  failTitle={meta.failTitle} />}
+          {delivery && (
+            <div className={`banner ${delivery.ok ? "ok" : "error"}`} role="status">
+              {delivery.ok ? delivery.message : `Not delivered: ${delivery.message}`}
+            </div>
+          )}
+
+          <div className="row between wrap">
+            <div className="row wrap">
+              <button type="button" disabled={busy !== ""} onClick={test}>
+                {busy === "testing" ? "Checking…" : meta.testLabel}
+              </button>
+              {of === "channels" && existing && (
+                <button type="button" disabled={busy !== ""} onClick={sendTest}
+                        title="Uses the saved settings">
+                  {busy === "sending" ? "Sending…" : "Send test message"}
+                </button>
+              )}
+            </div>
+            <button className="primary" disabled={busy !== "" || !name.trim()}>
+              {busy === "saving" ? "Saving and checking…" : existing ? "Save changes" : `Create ${meta.singular}`}
+            </button>
           </div>
-        </section>
-      )}
+        </form>
+
+        <aside className="card settings-guide" aria-label="Setup guide">
+          <h3>{kind.title}</h3>
+          <p className="muted small">{kind.description}</p>
+          {visible.some((f) => f.secret) && (
+            <p className="muted small">
+              {existing?.hasSecret
+                ? "Leave a credential field blank to keep its saved value."
+                : "PipeCrate encrypts your credentials when you save."}
+            </p>
+          )}
+          <p className="muted small">Use <strong>{meta.testLabel}</strong> to verify the settings before saving.</p>
+        </aside>
+
+        {existing && (
+          <section className="card danger-zone">
+            <div className="row between wrap">
+              <div>
+                <h3>Delete {meta.singular}</h3>
+                <p className="muted small">{meta.deleteNote}</p>
+              </div>
+              {!confirmDelete ? (
+                <button className="danger" onClick={() => setConfirmDelete(true)}>Delete…</button>
+              ) : (
+                <div className="row">
+                  <button onClick={() => setConfirmDelete(false)}>Cancel</button>
+                  <button className="danger solid" disabled={busy !== ""} onClick={remove}>
+                    {busy === "deleting" ? "Deleting…" : "Delete permanently"}
+                  </button>
+                </div>
+              )}
+            </div>
+          </section>
+        )}
+      </div>
     </div>
   );
 }

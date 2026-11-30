@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, message, type RunInfo } from "../../api";
-import { duration, isActive as active, RunBadge, rows, when } from "../../components";
+import {
+  absolute, type ChipStatus, duration, isActive as active, RunBadge, rows, StatusChip, usePolling,
+  when,
+} from "../../components";
+import { count, FilterSelect, matches, SearchBox, StatusFilter, Toolbar } from "../../listing";
 
 function ownerName(run: RunInfo): string | null {
   return run.kind === "transformation" ? run.transformationName : run.connectionName;
@@ -12,7 +16,13 @@ function ownerLink(run: RunInfo): string {
     : `#/connections/${run.connectionId}`;
 }
 
-const TRIGGER: Record<string, string> = { manual: "Run now", schedule: "Schedule" };
+const TRIGGER: Record<string, string> = {
+  manual: "Run now", schedule: "Schedule", connection: "After its connection",
+};
+
+const TRIGGER_SHORT: Record<string, string> = {
+  manual: "Run now", schedule: "Scheduled", connection: "After connection",
+};
 
 export function RunsTable({ runs, showConnection = false }: {
   runs: RunInfo[]; showConnection?: boolean;
@@ -30,26 +40,25 @@ export function RunsTable({ runs, showConnection = false }: {
         {runs.map((r) => (
           <tr key={r.id} className="clickable" onClick={() => { window.location.hash = `#/runs/${r.id}`; }}>
             <td>
-              <a href={`#/runs/${r.id}`}>#{r.id}</a>
-              {r.fullReload && <span className="badge small-badge">Full reload</span>}
-              {r.trigger === "schedule" && <span className="muted small block">scheduled</span>}
-              {r.trigger === "connection" && <span className="muted small block">after its connection</span>}
+              <a className="name" href={`#/runs/${r.id}`}>#{r.id}</a>
+              {r.fullReload && <span className="tag small-badge">Full reload</span>}
+              <span className="cell-sub">{TRIGGER_SHORT[r.trigger] ?? r.trigger}</span>
             </td>
             {showConnection && (
               <td>
-                {ownerName(r)}
-                {r.kind === "transformation" && <span className="muted small block">Transformation</span>}
+                <a className="ref" href={ownerLink(r)} onClick={(e) => e.stopPropagation()}>{ownerName(r)}</a>
+                <span className="cell-sub">{r.kind === "transformation" ? "Transformation" : "Connection"}</span>
               </td>
             )}
             <td>
-              <RunBadge status={r.status} />
+              <StatusChip status={r.status} />
               {r.error && r.status !== "succeeded" && (
-                <span className={`small clamp block ${r.status === "failed" ? "error-text" : "muted"}`}
+                <span className={`cell-sub clamp ${r.status === "failed" ? "error-text" : ""}`}
                       title={r.error}>{r.error}</span>
               )}
             </td>
-            <td className="small hide-sm">{when(r.startedAt ?? r.createdAt)}</td>
-            <td className="small hide-sm">{duration(r)}</td>
+            <td className="hide-sm" title={absolute(r.startedAt ?? r.createdAt)}>{when(r.startedAt ?? r.createdAt)}</td>
+            <td className="hide-sm">{duration(r)}</td>
             <td className="num">{rows(r.rowsLoaded)}</td>
           </tr>
         ))}
@@ -58,24 +67,31 @@ export function RunsTable({ runs, showConnection = false }: {
   );
 }
 
+const RUN_ORDER: ChipStatus[] = ["running", "succeeded", "skipped", "failed", "cancelled"];
+
 export function RunList() {
   const [runs, setRuns] = useState<RunInfo[] | null>(null);
   const [error, setError] = useState("");
+  const [query, setQuery] = useState("");
+  const [kind, setKind] = useState("");
+  const [trigger, setTrigger] = useState("");
+  const [status, setStatus] = useState("");
   const load = useCallback(() => {
-    api.runs(undefined, 100).then(setRuns).catch((e) => setError(message(e)));
+    api.runs(undefined, 200).then(setRuns).catch((e) => setError(message(e)));
   }, []);
   useEffect(load, [load]);
-  useEffect(() => {
-    if (!runs?.some((r) => active(r))) return;
-    const timer = window.setInterval(load, 3000);
-    return () => window.clearInterval(timer);
-  }, [runs, load]);
+  usePolling(load, !!runs?.some((r) => active(r)), 3000);
+
+  const statusOf = (r: RunInfo): ChipStatus => (r.status === "queued" ? "running" : r.status);
+  const base = (runs ?? []).filter((r) => matches(query, ownerName(r), `#${r.id}`, r.error)
+    && (!kind || r.kind === kind) && (!trigger || r.trigger === trigger));
+  const counts = count(base, statusOf);
+  const visible = base.filter((r) => !status || statusOf(r) === status);
 
   return (
-    <div className="page">
-      <header className="page-head">
+    <div className="page list">
+      <header className="page-head row between">
         <h1>Runs</h1>
-        <p className="muted">Every sync, newest first, with its status, row counts and log.</p>
       </header>
       {error && <div className="banner error">{error}</div>}
       {runs === null ? <p className="muted">Loading…</p> : runs.length === 0 ? (
@@ -83,7 +99,25 @@ export function RunList() {
           <p><strong>No runs yet</strong></p>
           <p>Open a connection and press <strong>Run now</strong>.</p>
         </section>
-      ) : <section className="card flush"><RunsTable runs={runs} showConnection /></section>}
+      ) : (
+        <>
+          <Toolbar active={!!(query || kind || trigger || status)}
+                   onClear={() => { setQuery(""); setKind(""); setTrigger(""); setStatus(""); }}>
+            <SearchBox value={query} onChange={setQuery} placeholder="Search by name, run number or error" />
+            <FilterSelect label="Type" value={kind} onChange={setKind} options={[
+              { value: "connection", label: "Connections" },
+              { value: "transformation", label: "Transformations" }]} />
+            <FilterSelect label="Started by" value={trigger} onChange={setTrigger}
+                          options={Object.entries(TRIGGER_SHORT).map(([value, label]) => ({ value, label }))} />
+          </Toolbar>
+          <StatusFilter order={RUN_ORDER} counts={counts} value={status} onChange={setStatus} />
+          <div className="list-table">
+            <RunsTable runs={visible} showConnection />
+            {visible.length === 0 && <p className="list-empty">No runs match these filters.</p>}
+          </div>
+          <p className="list-foot">Showing the latest {runs.length} runs.</p>
+        </>
+      )}
     </div>
   );
 }
@@ -167,7 +201,7 @@ export function RunDetail({ id }: { id: number }) {
           <h3>Tables</h3>
           {tables.length ? (
             <table className="table compact">
-              <thead><tr><th>Destination table</th><th className="num">Rows loaded</th></tr></thead>
+              <thead><tr><th>Table</th><th className="num">Rows written</th></tr></thead>
               <tbody>
                 {tables.map(([t, n]) => (
                   <tr key={t}><td><code>{t}</code></td><td className="num">{rows(n)}</td></tr>
@@ -183,7 +217,7 @@ export function RunDetail({ id }: { id: number }) {
             <dt>Queued</dt><dd>{new Date(run.createdAt).toLocaleString()}</dd>
             <dt>Started</dt><dd>{run.startedAt ? new Date(run.startedAt).toLocaleString() : "—"}</dd>
             <dt>Duration</dt><dd>{duration(run)}</dd>
-            <dt>Rows loaded</dt><dd>{rows(run.rowsLoaded)}</dd>
+            <dt>Rows written</dt><dd>{rows(run.rowsLoaded)}</dd>
             <dt>Trigger</dt><dd>{TRIGGER[run.trigger] ?? run.trigger}</dd>
           </dl>
         </section>
