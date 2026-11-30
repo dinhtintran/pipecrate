@@ -4,6 +4,7 @@ import {
   type FormField, message, type TelegramChats, type TestOutcome,
 } from "../../api";
 import { go, TestReport, TestStatus, TypeMark } from "../../components";
+import { FilePicker } from "../../FilePicker";
 import { KINDS } from "./kinds";
 
 type Busy = "" | "testing" | "saving" | "deleting" | "sending" | "finding";
@@ -72,7 +73,12 @@ export function ConnectorEditor({ of, type, id }: {
   }
 
   const offerPlatform = of === "destinations" && !!catalog.platform && kind.id === "postgres";
-  const visible = kind.fields.filter((f) => !platform || PLATFORM_FIELDS.has(f.name));
+  const shown = (f: FormField) => {
+    if (!f.depends) return true;
+    const other = kind.fields.find((g) => g.name === f.depends);
+    return (f.when ?? []).includes(values[f.depends] ?? String(other?.default ?? ""));
+  };
+  const visible = kind.fields.filter((f) => (!platform || PLATFORM_FIELDS.has(f.name)) && shown(f));
 
   function config(): Config {
     const out: Config = platform ? { platform: true } : {};
@@ -93,10 +99,20 @@ export function ConnectorEditor({ of, type, id }: {
         const max = field.max_bytes.toLocaleString();
         throw new ApiError(422, "The file is too large.", { [field.name]: `Use up to ${max} bytes.` });
       }
-      try {
-        out[field.name] = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
-      } catch {
-        throw new ApiError(422, "Cannot read the file.", { [field.name]: "Choose a UTF-8 file." });
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      if (field.encoding === "base64") {
+        // Binary files (Excel) travel as base64; build it in chunks to stay within call limits.
+        let binary = "";
+        for (let i = 0; i < bytes.length; i += 0x8000) {
+          binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+        }
+        out[field.name] = btoa(binary);
+      } else {
+        try {
+          out[field.name] = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+        } catch {
+          throw new ApiError(422, "Cannot read the file.", { [field.name]: "Choose a UTF-8 file." });
+        }
       }
       out[`${field.name}Name`] = file.name;
     }
@@ -203,7 +219,7 @@ export function ConnectorEditor({ of, type, id }: {
 
           <label>
             <span>Name</span>
-            <input value={name} required maxLength={64} placeholder={meta.namePlaceholder}
+            <input value={name} required maxLength={64} placeholder={kind.namePlaceholder ?? meta.namePlaceholder}
                    onChange={(e) => setName(e.target.value)} />
             {fieldError("name")}
           </label>
@@ -215,7 +231,8 @@ export function ConnectorEditor({ of, type, id }: {
                 : setValues((s) => ({ ...s, [f.name]: v }));
               const platformDb = platform && f.name === "database";
               return (
-                <label key={f.name} className={f.kind === "number" ? "narrow-field" : ""}>
+                <label key={f.name} className={f.kind === "number" ? "narrow-field"
+                  : f.kind === "textarea" ? "wide-field" : ""}>
                   <span>{f.label}{!f.required && f.default === null && !platformDb
                     && <span className="muted"> (optional)</span>}</span>
                   {platformDb ? (
@@ -226,17 +243,17 @@ export function ConnectorEditor({ of, type, id }: {
                     <select value={value} onChange={(e) => set(e.target.value)}>
                       {f.options.map((o) => <option key={o}>{o}</option>)}
                     </select>
+                  ) : f.kind === "textarea" ? (
+                    <textarea className="plain-textarea mono" rows={5} value={value}
+                              placeholder={f.placeholder} spellCheck={false}
+                              onChange={(e) => set(e.target.value)} />
                   ) : f.kind === "file" ? (
-                    <>
-                      <input key={existing?.updatedAt} type="file" accept={f.accept}
-                             disabled={busy !== ""} onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        setFiles((current) => ({ ...current, [f.name]: file }));
-                      }} />
-                      {!files[f.name] && existing?.hasSecret && (
-                        <span className="muted small">Leave blank to keep the saved file.</span>
-                      )}
-                    </>
+                    <FilePicker accept={f.accept} maxBytes={f.max_bytes} file={files[f.name]}
+                                disabled={busy !== ""} hasSaved={!!existing?.hasSecret}
+                                savedName={typeof existing?.config[`${f.name}Name`] === "string"
+                                  ? String(existing.config[`${f.name}Name`]) : null}
+                                onChange={(file) => setFiles((current) => ({ ...current,
+                                                                            [f.name]: file }))} />
                   ) : (
                     <input value={value} placeholder={f.secret && existing?.hasSecret
                              ? "Saved; leave blank to keep" : f.placeholder}

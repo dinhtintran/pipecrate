@@ -3,7 +3,8 @@
 PipeCrate is a self-hosted data platform built only on open-source components. One
 install gives a business one place to bring its data together, query it and act on it:
 
-- **Sources and connections:** copy tables from databases (and later apps) on a schedule,
+- **Sources and connections:** copy tables from databases (PostgreSQL, MySQL, SQL Server,
+  MongoDB), JSON APIs and CSV or Excel files on a schedule,
   with no code.
 - **Runs:** history, logs, cancelling, and failure messages by email, Slack or Telegram.
 - **Lakehouse:** loaded tables land as Apache Iceberg tables in built-in storage
@@ -22,7 +23,8 @@ install gives a business one place to bring its data together, query it and act 
 People who do not write code use forms. People who know SQL or Python use the SQL editor
 and notebooks on the same data.
 
-> **Status: early (v0.1).** Sources (PostgreSQL, MySQL), the lakehouse (and PostgreSQL)
+> **Status: early (v0.1).** Sources (PostgreSQL, MySQL, SQL Server, MongoDB, REST API,
+> CSV, Excel), the lakehouse (and PostgreSQL)
 > as destinations, connections, schedules, run history, notifications, the SQL editor,
 > notebooks, transformations, dashboards and user roles work.
 

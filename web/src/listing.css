@@ -73,3 +73,15 @@ th[aria-sort="ascending"] button.sort svg, th[aria-sort="descending"] button.sor
   .connections-table .table td:first-child { min-width: 7.25rem; }
   .connections-table .table td .ref { white-space: normal; overflow-wrap: anywhere; }
 }
+
+/* File picker: a drop zone with a button, instead of the browser's file input. */
+.file-picker { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 10px 12px;
+  border: 1px dashed var(--border-strong); border-radius: var(--r-md); background: var(--surface-2);
+  transition: border-color .15s var(--ease), background .15s var(--ease); }
+.file-picker.over { border-color: var(--accent); background: var(--accent-soft); }
+.file-picker.chosen { border-style: solid; background: var(--surface); }
+.file-icon { flex: none; width: 36px; height: 36px; display: grid; place-items: center;
+  border-radius: var(--r-md); background: var(--surface); color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--border); }
+.file-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; font-weight: 400; }
+.file-text strong { font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

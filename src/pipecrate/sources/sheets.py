@@ -91,6 +91,7 @@ class SheetsSource(SnapshotSource):
     id = "google-sheets"
     title = "Google Sheets"
     description = "Read a shared spreadsheet tab using your service account."
+    name_placeholder = "Sales sheet"
     schema = "sheet"
     fields = (
         Field("spreadsheet", "Spreadsheet URL or ID", required=True,

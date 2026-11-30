@@ -17,6 +17,9 @@ dependencies = [
     "tzdata>=2024.1",
     "websockets>=14,<18",
     "google-auth[requests]>=2.40,<3",
+    "openpyxl>=3.1,<4",
+    "pymssql>=2.3,<3",
+    "pymongo>=4.10,<5",
 ]
 
 [project.scripts]

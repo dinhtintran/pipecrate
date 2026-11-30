@@ -30,7 +30,7 @@ place. Rules:
 | Notebooks | Built into the app: SQL cells, and Python cells in Jupyter kernels (Kernel Gateway) that read the lakehouse through the app | Done (F3) |
 | Transformations | A saved SELECT written to a lakehouse table (replace, add, or update by key), run now, on a schedule, or after a connection; run by the same runner through Trino | Done (F4) |
 | Dashboards | Built into the app: tiles (charts, numbers, tables, notes) over lakehouse tables, read-only, cached until new data arrives | Done (F5) |
-| File and spreadsheet ingestion | CSV Upload and Google Sheets use the same connections and workers as SQL sources | F6, Sheets in opt-in preview |
+| More sources | SQL Server, MongoDB, a generic REST API, CSV and Excel uploads, through the same connections and workers (D-028, D-029) | Done (F6); Google Sheets in opt-in preview |
 
 ## 3. Code map
 
@@ -86,7 +86,8 @@ Work one slice at a time; each ends with something a user can see working.
 6. ~~**F5 Dashboards.** Built into the app (not Superset): charts, numbers, tables and notes
    over lakehouse tables~~ Done (D-026).
 7. ~~**Users and roles.** Admin, Editor and Viewer permissions with a Users page~~ Done.
-8. **F6 Batch sources.** CSV Upload and Google Sheets preview. Verify Google Sheets with
-   a shared spreadsheet and a customer-owned service account before enabling it by default.
+8. **F6 More sources.** ~~SQL Server, MongoDB, REST API, CSV and Excel uploads~~ Done
+   (D-028, D-029). Verify Google Sheets with a shared spreadsheet and a customer-owned
+   service account before enabling it by default; then GA4 and Drive (D-019).
 9. **Later.** More sources (D-019 list), data alerts, real-time
    (Kafka, Flink).

@@ -272,11 +272,11 @@ Verify credential renewal for sources with expiring tokens.
 
 | Priority | Sources |
 |---|---|
-| Available | PostgreSQL, MySQL/MariaDB and CSV Upload |
+| Available | PostgreSQL, MySQL/MariaDB, SQL Server, MongoDB, REST API (generic), CSV Upload and Excel Upload |
 | Preview | Google Sheets. Use a customer-owned service account with access to the selected spreadsheet. |
 | First batch | Files in a shared Google Drive folder and GA4 reports. Use a customer-owned service account and grant read access to the selected resources. |
 | Next batch | Shopify products using client credentials for a merchant-owned app in the same organization as the store. HubSpot CRM using an account-level Service Key with read scopes. |
-| Later | SQL Server, MongoDB, REST API, Lark Base using an internal app, and Google Ad Manager for existing publisher networks. Kafka belongs to the streaming milestone. |
+| Later | Lark Base using an internal app, and Google Ad Manager for existing publisher networks. Kafka belongs to the streaming milestone. |
 | Vietnam backlog | Haravan and KiotViet remain Coming soon. Consider Nhanh.vn, Pancake and GetFly after the international batch. Check KiotViet Retail and F&B separately. |
 | Deferred | Facebook Ads and Page Insights until production access without provider review is verified. Skip Google Ads, TikTok Ads, Shopee, TikTok Shop, Amazon Seller and Amazon Ads while their production access requires an application or has no verified self-service route. |
 
@@ -636,6 +636,26 @@ shared on the spreadsheet as Viewer. This fits D-019: no review by Google is nee
 - The private key is masked in logs.
 - It is a preview behind `PIPECRATE_GOOGLE_SHEETS_ENABLED` until it has been verified with
   a real shared spreadsheet and service account.
+
+## D-029: SQL Server, MongoDB, a generic REST API and Excel as sources (Accepted, 2026-11-30)
+
+The first batch that can be verified end to end without a provider account.
+
+| Source | How | Licence of what we ship |
+|---|---|---|
+| SQL Server 2016+, Azure SQL | The SQL source base (D-018) with `mssql+pymssql`; encryption off/request/require; connections opened read-only; role schemas (`db_*`) hidden | pymssql LGPL-2.1 (FreeTDS bundled) |
+| MongoDB 4.4+, Atlas | A connection string kept like a password, one database. Collections are tables; columns from a 200-document sample; `_id` is the key. The cursor is pushed into the query (`$gte` the last value, dlt drops what it already has), so incremental runs read only changes. BSON values become plain ones (ObjectId as text, Decimal128 as decimal); nested values are JSON columns | pymongo Apache-2.0, dnspython ISC |
+| REST API | dlt's REST API source: base URL, auth (bearer, API key in a header or the query, basic), endpoints as `name: /path` lines, an optional records path; records and paging are detected. Every run reads all pages; Append and Upsert filter by the cursor on our side; Upsert uses `id` as the key. Nested values are JSON columns | dlt Apache-2.0 |
+| Excel Upload | A snapshot source like CSV (D-028) for `.xlsx` up to 5 MiB, sent as base64 and stored encrypted; one sheet; values as text. The archive's unpacked size is checked before opening (100 MiB, 2,000 parts) | openpyxl MIT |
+
+**Notes:**
+- File fields carry an `encoding` (text or base64), and a `textarea` field kind exists for
+  multi-line settings.
+- MongoDB's server is SSPL and SQL Server's image needs Microsoft's EULA: both are used
+  only as containers in tests, never shipped.
+- The REST API source is also the base for API sources with a fixed setup (Shopify,
+  HubSpot, KiotViet, Haravan): each becomes a preset of base URL, auth and endpoints.
+- Like the database test, the REST API test reaches whatever address an admin enters.
 
 ## Open risks and questions
 

@@ -19,6 +19,7 @@ class CsvSource(SnapshotSource):
     id = "csv"
     title = "CSV Upload"
     description = "Upload a UTF-8 CSV with a header row. Sync it as a table."
+    name_placeholder = "Orders file"
     schema = "file"
     fields = (
         Field("file", "CSV file", kind="file", required=True, secret=True,

@@ -69,15 +69,57 @@ BigQuery, ClickHouse, SQL Server and S3 are listed as coming soon.
 A source supplies data for a connection. Read access is enough for a database or
 spreadsheet. Admins manage sources and Editors can use them in connections.
 
-- **Available** sources include PostgreSQL 12+, MySQL 5.7+ / MariaDB 10.3+ and CSV Upload.
-- **Coming soon** includes Google Sheets, GA4, Shopify, HubSpot, SQL Server,
-  MongoDB, REST API, Facebook Ads, Haravan and KiotViet. To become available, a source
+- **Available** sources include PostgreSQL 12+, MySQL 5.7+ / MariaDB 10.3+, SQL Server
+  2016+ / Azure SQL, MongoDB 4.4+ / Atlas, REST API, CSV Upload and Excel Upload.
+- **Preview:** Google Sheets (off unless enabled).
+- **Coming soon** includes GA4, Shopify, HubSpot, Facebook Ads, Haravan and KiotViet. To become available, a source
   must pass a real sync using customer-owned credentials and require no provider approval
   for production API access. See [the source roadmap](decisions.md#d-019-only-sources-that-need-no-provider-approval-accepted-2026-11-25).
-- **Saving runs a test.** For a database it counts visible tables. For CSV and Sheets it
-  checks the header and rows.
+- **Saving runs a test.** For a database it counts visible tables or collections. For a
+  REST API it reads the first page of the first endpoint. For files and Sheets it checks
+  the header and rows.
 - **TLS:** MySQL's `require` uses TLS without verifying the certificate. Choose `disable`
   for servers without TLS, which includes MariaDB by default.
+
+### SQL Server
+
+Enter the host, port (1433), database, a SQL login with read access, and the encryption:
+`require` for servers reached over the internet (Azure SQL needs it), `request` to encrypt
+when the server offers it, `disable` for none. Windows (Active Directory) logins are not
+supported. Connections are opened read-only. Tables work like PostgreSQL: Replace,
+Append or Upsert with a cursor column.
+
+### MongoDB
+
+Paste a connection string (`mongodb://...` or `mongodb+srv://...` from MongoDB Atlas)
+for a user with the `read` role, and the database name. Each collection is a table:
+- Columns come from a sample of documents; fields that appear later are added when they
+  arrive. Objects and arrays are kept as JSON text in one column.
+- `_id` is the key. Choose a time field such as `updated_at` as the cursor for Upsert or
+  Append; each run then asks MongoDB only for documents changed since the last run.
+- Decimal values keep their precision; ObjectIds become text.
+
+### REST API
+
+For an HTTP API that returns JSON:
+1. **Base URL**, such as `https://api.example.com`.
+2. **Authentication:** a bearer token, an API key in a header or the query (give its name,
+   such as `X-API-Key`), or Basic (a user name and password).
+3. **Endpoints**, one per line: a table name, a colon and the path, such as
+   `orders: /v1/orders`. A line with only a path names the table after its last part.
+4. **Records at** (optional): where the list is in each response, such as `data`.
+   PipeCrate detects it, and the paging style (next links, cursors, offsets, pages), when
+   left empty.
+
+Every run reads all pages. Append and Upsert keep only records whose cursor is newer than
+the last run, and Upsert needs an `id` field. Objects and arrays are kept as JSON text.
+
+### Excel Upload
+
+Like CSV Upload, for an `.xlsx` workbook up to 5 MiB: choose the sheet (the first one when
+left empty). Whole numbers lose their `.0`, dates are written as `2026-11-30` (with the
+time when there is one), and empty trailing columns are ignored. Older `.xls` files must
+be saved as `.xlsx` first.
 
 ### CSV Upload
 

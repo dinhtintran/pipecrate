@@ -28,7 +28,7 @@ export interface Health {
 export interface FormField {
   name: string;
   label: string;
-  kind: "text" | "number" | "password" | "select" | "file";
+  kind: "text" | "number" | "password" | "select" | "file" | "textarea";
   required: boolean;
   default: string | number | null;
   help: string;
@@ -37,6 +37,10 @@ export interface FormField {
   secret: boolean;
   accept?: string;
   max_bytes?: number | null;
+  encoding?: "text" | "base64";
+  /** Shown only while the field `depends` has one of the values in `when`. */
+  depends?: string;
+  when?: string[];
 }
 
 export interface ConnectorType {
@@ -45,6 +49,7 @@ export interface ConnectorType {
   description: string;
   available: boolean;
   fields: FormField[];
+  namePlaceholder?: string | null;
 }
 export type DestinationType = ConnectorType;
 

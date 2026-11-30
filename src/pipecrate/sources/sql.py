@@ -1,4 +1,4 @@
-"""SQL database sources (PostgreSQL, MySQL/MariaDB), read through SQLAlchemy.
+"""SQL database sources (PostgreSQL, MySQL/MariaDB, SQL Server), read through SQLAlchemy.
 
 The same engine settings serve the connection test, table discovery and dlt extraction,
 so whatever passes the test is exactly what a run will use.
@@ -245,3 +245,35 @@ class MySQLSource(SqlSource):
 
     def _default_schema(self, config: dict) -> str:
         return config["database"]
+
+
+class SqlServerSource(SqlSource):
+    """Microsoft SQL Server 2016+ and Azure SQL, through pymssql (FreeTDS, LGPL-2.1)."""
+
+    id = "sqlserver"
+    title = "SQL Server"
+    description = "Copy tables from Microsoft SQL Server 2016+ or Azure SQL Database."
+    default_port = 1433
+    # FreeTDS encryption: off, request (encrypt when the server offers it), require.
+    ssl_modes = ("disable", "request", "require")
+    system_schemas = ("sys", "INFORMATION_SCHEMA", "guest")
+    version_sql = "SELECT CAST(SERVERPROPERTY('ProductVersion') AS nvarchar(64))"
+    ENCRYPTION = {"disable": "off", "request": "request", "require": "require"}
+
+    def url(self, config: dict, secret: dict | None) -> URL:
+        return URL.create("mssql+pymssql", username=config["username"],
+                          password=(secret or {}).get("password", ""), host=config["host"],
+                          port=config["port"], database=config["database"])
+
+    def connect_args(self, config: dict) -> dict[str, Any]:
+        return {"login_timeout": CONNECT_TIMEOUT, "timeout": 0, "appname": "pipecrate",
+                "encryption": self.ENCRYPTION[config["sslmode"]], "read_only": True,
+                "charset": "UTF-8", "tds_version": "7.4"}
+
+    def _schemas(self, insp, config: dict) -> list[str]:
+        # Fixed database roles each own a schema (db_owner, db_datareader, ...): not data.
+        return [s for s in insp.get_schema_names()
+                if s not in self.system_schemas and not s.startswith("db_")]
+
+    def _default_schema(self, config: dict) -> str:
+        return "dbo"

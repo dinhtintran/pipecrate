@@ -343,6 +343,7 @@ pre.log { background: var(--surface-2); border: 1px solid var(--border); border-
 .settings-layout > * { min-width: 0; }
 .settings-form .fields { grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); }
 .settings-form > label { max-width: 36rem; }
+.settings-form .wide-field { grid-column: 1 / -1; }
 .settings-guide { padding: 16px; display: grid; gap: 8px; background: var(--surface-2); }
 .settings-guide dl { display: grid; gap: 8px; margin: 0; }
 .settings-guide dt { font-weight: 550; }

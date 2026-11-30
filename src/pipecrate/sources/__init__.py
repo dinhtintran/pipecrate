@@ -48,9 +48,6 @@ UPCOMING = [
      "description": "Reports, via a service account in your Google Cloud project."},
     {"id": "shopify", "title": "Shopify", "description": "Products from your store catalog."},
     {"id": "hubspot", "title": "HubSpot", "description": "CRM data via a scoped service key."},
-    {"id": "sqlserver", "title": "SQL Server", "description": "Microsoft SQL Server tables."},
-    {"id": "mongodb", "title": "MongoDB", "description": "Collections as tables."},
-    {"id": "rest-api", "title": "REST API", "description": "Read data from JSON APIs."},
     {"id": "facebook-ads", "title": "Facebook Ads",
      "description": "Campaign performance and ad reporting."},
     {"id": "haravan", "title": "Haravan", "description": "Orders, customers, products."},
@@ -60,10 +57,15 @@ UPCOMING = [
 
 def registry() -> dict[str, SourceType]:
     from pipecrate.sources.csv import CsvSource
+    from pipecrate.sources.excel import ExcelSource
+    from pipecrate.sources.mongodb import MongoSource
+    from pipecrate.sources.restapi import RestApiSource
     from pipecrate.sources.sheets import SheetsSource
-    from pipecrate.sources.sql import MySQLSource, PostgresSource
+    from pipecrate.sources.sql import MySQLSource, PostgresSource, SqlServerSource
 
-    return {t.id: t for t in (PostgresSource(), MySQLSource(), CsvSource(), SheetsSource())}
+    return {t.id: t for t in (PostgresSource(), MySQLSource(), SqlServerSource(),
+                              MongoSource(), RestApiSource(), CsvSource(), ExcelSource(),
+                              SheetsSource())}
 
 
 def catalog(settings: Settings) -> dict:
@@ -72,6 +74,7 @@ def catalog(settings: Settings) -> dict:
         available = source.id != "google-sheets" or settings.google_sheets_enabled
         types.append({"id": source.id, "title": source.title, "description": source.description,
                       "available": available,
+                      "namePlaceholder": getattr(source, "name_placeholder", None),
                       "fields": [asdict(f) for f in source.fields] if available else []})
     types += [{**u, "available": False, "fields": []} for u in UPCOMING]
     return {"types": types}

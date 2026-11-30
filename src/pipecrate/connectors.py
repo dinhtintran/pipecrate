@@ -17,7 +17,7 @@ from pydantic import ValidationError
 class Field:
     name: str
     label: str
-    kind: str = "text"  # text | number | password | select | file
+    kind: str = "text"  # text | number | password | select | file | textarea
     required: bool = False
     default: Any = None
     help: str = ""
@@ -26,6 +26,10 @@ class Field:
     secret: bool = False
     accept: str = ""
     max_bytes: int | None = None
+    encoding: str = "text"  # file fields: text (UTF-8) or base64 (binary files)
+    # Show the field only while another field (`depends`) has one of these values.
+    depends: str = ""
+    when: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
