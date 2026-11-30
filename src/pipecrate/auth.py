@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import secrets
 import time
 from collections import deque
 from datetime import timedelta
@@ -31,7 +32,8 @@ class AuthError(ValueError):
 
 
 def authenticate(db: Session, username: str, password: str) -> User | None:
-    user = db.scalar(select(User).where(User.username == username.strip().lower()))
+    username = username.strip().lower()
+    user = db.scalar(select(User).where(User.username == username).with_for_update())
     if user is None:
         verify_password(password, _DUMMY_HASH)
         return None
@@ -72,6 +74,7 @@ def change_password(db: Session, user: User, current: str, new: str,
     if new == current:
         raise AuthError("Choose a password different from the current one.")
     _set_password(user, new)
+    user.must_change_password = False
     keep = token_digest(keep_token) if keep_token else ""
     db.execute(delete(AuthSession).where(AuthSession.user_id == user.id,
                                          AuthSession.id != keep))
@@ -79,10 +82,36 @@ def change_password(db: Session, user: User, current: str, new: str,
 
 def reset_password(db: Session, username: str, new: str) -> None:
     """Recovery path (CLI inside the container): set a password and sign out everywhere."""
-    user = db.scalar(select(User).where(User.username == username))
+    user = db.scalar(select(User).where(User.username == username).with_for_update())
     if user is None:
         raise AuthError(f"No user named {username!r}.")
     _set_password(user, new)
+    user.must_change_password = False
+    sign_out_everywhere(db, user)
+
+
+ROLES = ("viewer", "editor", "admin")  # each role can do everything the ones before it can
+
+
+def has_role(user: User, needed: str) -> bool:
+    return ROLES.index(user.role) >= ROLES.index(needed) if user.role in ROLES else False
+
+
+def temporary_password() -> str:
+    """A password an admin passes on; the user must replace it at the first sign-in."""
+    return "-".join(secrets.token_urlsafe(6) for _ in range(3))
+
+
+def give_temporary_password(db: Session, user: User) -> str:
+    password = temporary_password()
+    _set_password(user, password)
+    user.must_change_password = True
+    if user.id is not None:
+        sign_out_everywhere(db, user)
+    return password
+
+
+def sign_out_everywhere(db: Session, user: User) -> None:
     db.execute(delete(AuthSession).where(AuthSession.user_id == user.id))
 
 
@@ -100,7 +129,7 @@ def ensure_admin(db: Session, settings: Settings) -> bool:
     problem = password_problem(settings.admin_password)
     if problem:
         raise AuthError(f"RUNTIME_ADMIN_PASSWORD is not acceptable: {problem}")
-    user = User(username=settings.admin_user, is_admin=True)
+    user = User(username=settings.admin_user, role="admin")
     _set_password(user, settings.admin_password)
     db.add(user)
     log.info("created admin user %r", settings.admin_user)

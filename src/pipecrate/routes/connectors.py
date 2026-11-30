@@ -20,10 +20,11 @@ from pipecrate.channels import catalog as channel_catalog
 from pipecrate.channels import registry as channel_types
 from pipecrate.connectors import ConfigError, TestResult, clean
 from pipecrate.db import Connection, Destination, NotificationChannel, Source, utcnow
-from pipecrate.deps import AppSettings, AppVault, Db, current_user
+from pipecrate.deps import AppSettings, AppVault, Db, require
 from pipecrate.destinations import catalog as destination_catalog
 from pipecrate.destinations import registry as destination_types
 from pipecrate.settings import Settings
+from pipecrate.sources import SourceReadError
 from pipecrate.sources import catalog as source_catalog
 from pipecrate.sources import registry as source_types
 
@@ -89,8 +90,33 @@ def connector_view(kind: Kind, row) -> dict:
     return view
 
 
+def discover_source(item_id: int, schema: str | None, db: Db, vault: AppVault,
+                    *, show_details: bool = True):
+    with db.session() as session:
+        row = session.get(Source, item_id)
+        if row is None:
+            raise HTTPException(404, "Source not found.")
+        found = source_types().get(row.type)
+        if found is None:
+            raise HTTPException(422, "This source type is no longer available.")
+        config = dict(row.config)
+        secret = vault.decrypt(row.secret) if row.secret else None
+    try:
+        return found.discover(config, secret, schema)
+    except SourceReadError as exc:
+        message = (str(exc) if show_details else
+                   f"Cannot read tables from {row.name}. Ask an admin to check the source.")
+        raise HTTPException(502, message) from exc
+    except SQLAlchemyError as exc:
+        if not show_details:
+            raise HTTPException(502, f"Cannot read tables from {row.name}. Ask an admin "
+                                     "to check the source.") from exc
+        message = clean(str(getattr(exc, "orig", exc)), [(secret or {}).get("password")])
+        raise HTTPException(502, f"Cannot read tables from {row.name}: {message}") from exc
+
+
 def make_router(kind: Kind) -> APIRouter:
-    router = APIRouter(prefix="/api", dependencies=[Depends(current_user)])
+    router = APIRouter(prefix="/api", dependencies=[Depends(require("admin"))])
     title = kind.singular.capitalize()
 
     def type_of(type_id: str):
@@ -221,16 +247,6 @@ def make_router(kind: Kind) -> APIRouter:
         @router.get("/sources/{item_id}/discover")
         def discover(item_id: int, db: Db, vault: AppVault,
                      schema: str | None = Query(default=None, max_length=128)):
-            """Schemas, and the tables of one schema, with suggested sync settings."""
-            with db.session() as session:
-                row = get(session, item_id)
-                found, config = type_of(row.type), dict(row.config)
-                secret = vault.decrypt(row.secret) if row.secret else None
-            try:
-                return found.discover(config, secret, schema)
-            except SQLAlchemyError as exc:
-                message = clean(str(getattr(exc, "orig", exc)), [(secret or {}).get("password")])
-                raise HTTPException(502, f"Cannot read tables from {row.name}: {message}") \
-                    from exc
+            return discover_source(item_id, schema, db, vault)
 
     return router

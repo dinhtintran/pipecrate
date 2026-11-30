@@ -30,6 +30,7 @@ export function ConnectorEditor({ of, type, id }: {
   const [name, setName] = useState("");
   const [values, setValues] = useState<Record<string, string>>({});
   const [secret, setSecret] = useState<Record<string, string>>({});
+  const [files, setFiles] = useState<Record<string, File | undefined>>({});
   const [platform, setPlatform] = useState(false);
   const [busy, setBusy] = useState<Busy>("");
   const [error, setError] = useState("");
@@ -82,7 +83,25 @@ export function ConnectorEditor({ of, type, id }: {
     }
     return out;
   }
-  const secretBody = () => (platform ? null : secret);
+  async function secretBody() {
+    if (platform) return null;
+    const out = { ...secret };
+    for (const field of visible) {
+      const file = field.kind === "file" ? files[field.name] : undefined;
+      if (!file) continue;
+      if (field.max_bytes && file.size > field.max_bytes) {
+        const max = field.max_bytes.toLocaleString();
+        throw new ApiError(422, "The file is too large.", { [field.name]: `Use up to ${max} bytes.` });
+      }
+      try {
+        out[field.name] = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
+      } catch {
+        throw new ApiError(422, "Cannot read the file.", { [field.name]: "Choose a UTF-8 file." });
+      }
+      out[`${field.name}Name`] = file.name;
+    }
+    return out;
+  }
 
   async function run(kindOfWork: Busy, work: () => Promise<void>) {
     setBusy(kindOfWork);
@@ -102,16 +121,17 @@ export function ConnectorEditor({ of, type, id }: {
 
   const test = () => run("testing", async () => {
     setOutcome(await conn.testInput({ type: kind.id, config: config(),
-                                                secret: secretBody(), id: existing?.id }));
+                                     secret: await secretBody(), id: existing?.id }));
   });
 
   const save = (event: FormEvent) => {
     event.preventDefault();
     run("saving", async () => {
-      const body = { name, type: kind.id, config: config(), secret: secretBody() };
+      const body = { name, type: kind.id, config: config(), secret: await secretBody() };
       const saved = existing ? await conn.update(existing.id, body) : await conn.create(body);
       setOutcome(saved.test ?? null);
       setSecret({});
+      setFiles({});
       if (saved.test?.ok) {
         go(`#/${of}`);
       } else {
@@ -206,6 +226,17 @@ export function ConnectorEditor({ of, type, id }: {
                     <select value={value} onChange={(e) => set(e.target.value)}>
                       {f.options.map((o) => <option key={o}>{o}</option>)}
                     </select>
+                  ) : f.kind === "file" ? (
+                    <>
+                      <input key={existing?.updatedAt} type="file" accept={f.accept}
+                             disabled={busy !== ""} onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        setFiles((current) => ({ ...current, [f.name]: file }));
+                      }} />
+                      {!files[f.name] && existing?.hasSecret && (
+                        <span className="muted small">Leave blank to keep the saved file.</span>
+                      )}
+                    </>
                   ) : (
                     <input value={value} placeholder={f.secret && existing?.hasSecret
                              ? "Saved; leave blank to keep" : f.placeholder}

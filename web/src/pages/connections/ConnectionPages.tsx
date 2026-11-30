@@ -35,7 +35,15 @@ export function Frequency({ item }: { item: { schedule: { kind: string }; schedu
   return <>{item.paused && <span className="tag">Paused</span>}{" "}{item.scheduleText}</>;
 }
 
-export function ConnectionList() {
+function ConnectorRef({ kind, connector, linked }: {
+  kind: "sources" | "destinations"; connector: ConnectionInfo["source"]; linked: boolean;
+}) {
+  const content = <><TypeMark type={connector.type} />{connector.name}</>;
+  return linked ? <a className="ref" href={`#/${kind}/${connector.id}`}>{content}</a>
+    : <span className="ref">{content}</span>;
+}
+
+export function ConnectionList({ canManageConnectors }: { canManageConnectors: boolean }) {
   const [rows, setRows] = useState<ConnectionInfo[] | null>(null);
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
@@ -123,10 +131,9 @@ export function ConnectionList() {
                         {c.config.tablePrefix && <span className="tag mono">{c.config.tablePrefix}</span>}
                       </span>
                     </td>
-                    <td><a className="ref" href={`#/sources/${c.source.id}`}>
-                      <TypeMark type={c.source.type} />{c.source.name}</a></td>
-                    <td className="hide-sm"><a className="ref" href={`#/destinations/${c.destination.id}`}>
-                      <TypeMark type={c.destination.type} />{c.destination.name}</a></td>
+                    <td><ConnectorRef kind="sources" connector={c.source} linked={canManageConnectors} /></td>
+                    <td className="hide-sm"><ConnectorRef kind="destinations" connector={c.destination}
+                                                        linked={canManageConnectors} /></td>
                     <td><StatusChip status={statusOf(c)} title={c.lastRun?.error ?? undefined} /></td>
                     <td className="hide-sm freq"><Frequency item={c} /></td>
                     <td className="hide-sm" title={absolute(c.lastRun?.createdAt ?? null)}>
@@ -153,7 +160,9 @@ export function ConnectionList() {
   );
 }
 
-export function ConnectionDetail({ id }: { id: number }) {
+export function ConnectionDetail({ id, canManageConnectors }: {
+  id: number; canManageConnectors: boolean;
+}) {
   const [connection, setConnection] = useState<ConnectionInfo | null>(null);
   const [runs, setRuns] = useState<RunInfo[] | null>(null);
   const [error, setError] = useState("");
@@ -196,11 +205,10 @@ export function ConnectionDetail({ id }: { id: number }) {
           <div className="stack-sm">
             <h1>{connection.name}</h1>
             <div className="row wrap muted">
-              <a className="ref" href={`#/sources/${connection.source.id}`}>
-                <TypeMark type={connection.source.type} />{connection.source.name}</a>
+              <ConnectorRef kind="sources" connector={connection.source} linked={canManageConnectors} />
               <span aria-hidden>→</span>
-              <a className="ref" href={`#/destinations/${connection.destination.id}`}>
-                <TypeMark type={connection.destination.type} />{connection.destination.name}</a>
+              <ConnectorRef kind="destinations" connector={connection.destination}
+                            linked={canManageConnectors} />
               <span>· schema <code>{connection.destination.schema}</code></span>
             </div>
           </div>

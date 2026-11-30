@@ -55,11 +55,11 @@ th[aria-sort="ascending"] button.sort svg, th[aria-sort="descending"] button.sor
 .list-table .table td.freq { max-width: 170px; white-space: normal; }
 .list-table .table td .name { font-weight: 600; color: var(--text); }
 .list-table .table td .name:hover { color: var(--accent); text-decoration: none; }
-.table td a.ref, a.ref { display: inline-flex; align-items: center; gap: 8px; color: var(--accent);
-  font-weight: 450; }
+.ref { display: inline-flex; align-items: center; gap: 8px; font-weight: 450; }
+.table td a.ref, a.ref { color: var(--accent); }
 .table td a.ref:hover { text-decoration: none; color: var(--accent-hover); }
 .list-table .table td:first-child { min-width: 10rem; overflow-wrap: anywhere; }
-.table td a.ref { white-space: nowrap; }
+.table td .ref { white-space: nowrap; }
 .ref .mark { width: 22px; height: 22px; border-radius: 6px; font-size: 9.5px; }
 .list-empty { padding: 48px 16px; text-align: center; color: var(--muted); }
 .list-foot { color: var(--muted); font-size: 12.5px; padding: 4px 2px; }
@@ -71,5 +71,5 @@ th[aria-sort="ascending"] button.sort svg, th[aria-sort="descending"] button.sor
   .toolbar select.filter { flex: 1 1 8rem; min-width: 0; }
   .connections-table .table td, .connections-table .table th { padding-inline: 8px; }
   .connections-table .table td:first-child { min-width: 7.25rem; }
-  .connections-table .table td a.ref { white-space: normal; overflow-wrap: anywhere; }
+  .connections-table .table td .ref { white-space: normal; overflow-wrap: anywhere; }
 }

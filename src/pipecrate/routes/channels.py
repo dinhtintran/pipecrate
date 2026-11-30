@@ -8,11 +8,11 @@ from pydantic import BaseModel, Field
 
 from pipecrate.channels.telegram import TelegramError, find_chats
 from pipecrate.db import NotificationChannel
-from pipecrate.deps import AppVault, Db, current_user
+from pipecrate.deps import AppVault, Db, require
 from pipecrate.notifier import Notifier
 from pipecrate.routes.connectors import CHANNELS, connector_view
 
-router = APIRouter(prefix="/api", dependencies=[Depends(current_user)])
+router = APIRouter(prefix="/api", dependencies=[Depends(require("admin"))])
 
 
 def get_notifier(request: Request) -> Notifier:

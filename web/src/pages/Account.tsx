@@ -1,9 +1,11 @@
 import { type FormEvent, useState } from "react";
-import { api, message, type User } from "../api";
+import { api, message, ROLE_LABEL, type User } from "../api";
 
 const MIN_LENGTH = 12;
 
-export function Account({ user, onChanged }: { user: User; onChanged: (u: User) => void }) {
+export function Account({ user, onChanged, onSignOut }: {
+  user: User; onChanged: (u: User) => void; onSignOut?: () => void;
+}) {
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [repeat, setRepeat] = useState("");
@@ -35,20 +37,22 @@ export function Account({ user, onChanged }: { user: User; onChanged: (u: User) 
   return (
     <div className="page narrow">
       <header className="page-head">
-        <h1>Account</h1>
+        <h1>{user.mustChangePassword ? "Choose a new password" : "Account"}</h1>
         <p className="muted">
-          Signed in as <strong>{user.username}</strong>{user.isAdmin && " (admin)"}. Password last
-          changed {new Date(user.passwordChangedAt).toLocaleString()}.
+          Signed in as <strong>{user.username}</strong> ({ROLE_LABEL[user.role]}).
+          {user.mustChangePassword ? " Replace your temporary password to continue."
+            : ` Password last changed ${new Date(user.passwordChangedAt).toLocaleString()}.`}
         </p>
       </header>
       <form className="card form" onSubmit={submit}>
-        <h3>Change password</h3>
+        {!user.mustChangePassword && <h3>Change password</h3>}
         {error && <div className="banner error" role="alert">{error}</div>}
         {done && <div className="banner ok" role="status">
           Password changed. Other devices were signed out.</div>}
         <label>
-          <span>Current password</span>
+          <span>{user.mustChangePassword ? "Temporary password" : "Current password"}</span>
           <input type="password" autoComplete="current-password" value={current} required
+                 autoFocus={user.mustChangePassword}
                  onChange={(e) => setCurrent(e.target.value)} />
         </label>
         <label>
@@ -63,6 +67,7 @@ export function Account({ user, onChanged }: { user: User; onChanged: (u: User) 
         </label>
         {problem && <p className="small error-text">{problem}</p>}
         <div className="row end">
+          {onSignOut && <button type="button" onClick={onSignOut}>Sign out</button>}
           <button className="primary" disabled={busy || !current || !next || !!problem
                                                  || next !== repeat}>
             {busy ? "Saving…" : "Change password"}

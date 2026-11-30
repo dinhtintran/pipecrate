@@ -1,5 +1,5 @@
 import {
-  BracketsCurly, CheckCircle, Circle, CircleNotch, Clock, FastForwardCircle, type Icon,
+  BracketsCurly, CheckCircle, Circle, CircleNotch, Clock, FastForwardCircle, FileCsv, type Icon,
   MinusCircle, Plugs, XCircle,
 } from "@phosphor-icons/react";
 import { useEffect, useRef } from "react";
@@ -29,6 +29,8 @@ const CHANNEL_MARKS = new Map([
   ["telegram", { mark: "TG", tone: "blue" }],
 ]);
 
+const CONNECTOR_ICONS = new Map<string, Icon>([["csv", FileCsv], ["rest-api", BracketsCurly]]);
+
 export function TypeMark({ type }: { type: string }) {
   const logo = CONNECTOR_LOGOS.get(type);
   if (logo) {
@@ -41,7 +43,7 @@ export function TypeMark({ type }: { type: string }) {
   const channel = CHANNEL_MARKS.get(type);
   if (channel) return <span className={`mark tone-${channel.tone}`} aria-hidden>{channel.mark}</span>;
 
-  const Fallback = type === "rest-api" ? BracketsCurly : Plugs;
+  const Fallback = CONNECTOR_ICONS.get(type) ?? Plugs;
   return <span className="mark tone-slate" aria-hidden><Fallback size="65%" /></span>;
 }
 

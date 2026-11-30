@@ -31,6 +31,7 @@ from pipecrate.routes import (
     runs,
     sql,
     transformations,
+    users,
 )
 from pipecrate.routes.connectors import CHANNELS, DESTINATIONS, SOURCES, make_router
 from pipecrate.runner import Runner
@@ -59,7 +60,8 @@ class ChangePassword(BaseModel):
 
 
 def user_view(user: User) -> dict:
-    return {"username": user.username, "isAdmin": user.is_admin,
+    return {"username": user.username, "role": user.role, "isAdmin": user.is_admin,
+            "mustChangePassword": user.must_change_password,
             "passwordChangedAt": user.password_changed_at.isoformat()}
 
 
@@ -148,7 +150,9 @@ def create_app(settings: Settings, database: Database | None = None,
     @app.post("/api/auth/password")
     def change_password(body: ChangePassword, request: Request, user: CurrentUser):
         with db.session() as session:
-            fresh = session.get(User, user.id)
+            fresh = session.get(User, user.id, with_for_update=True)
+            if fresh is None:
+                raise HTTPException(401, "Sign in to continue.")
             try:
                 auth.change_password(session, fresh, body.current, body.new,
                                      keep_token=request.cookies.get(COOKIE))
@@ -167,6 +171,7 @@ def create_app(settings: Settings, database: Database | None = None,
     app.include_router(notebooks.kernel_router)
     app.include_router(transformations.router)
     app.include_router(dashboards.router)
+    app.include_router(users.router)
 
     @app.api_route("/api/{path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"])
     def api_not_found(path: str):

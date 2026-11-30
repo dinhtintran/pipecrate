@@ -17,13 +17,15 @@ from pydantic import ValidationError
 class Field:
     name: str
     label: str
-    kind: str = "text"  # text | number | password | select
+    kind: str = "text"  # text | number | password | select | file
     required: bool = False
     default: Any = None
     help: str = ""
     placeholder: str = ""
     options: tuple[str, ...] = ()
     secret: bool = False
+    accept: str = ""
+    max_bytes: int | None = None
 
 
 @dataclass(frozen=True)

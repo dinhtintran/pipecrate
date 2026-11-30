@@ -264,20 +264,29 @@ Discovery suggests a mode from the primary key and from cursor-like time columns
 
 ## D-019: Only sources that need no provider approval (Accepted, 2026-11-25)
 
-PipeCrate is self-hosted (D-015), so every business would have to obtain any partner
-approval itself. Only sources a business can connect with its own account and credentials
-are offered.
+PipeCrate is self-hosted (D-015). A source is eligible when the customer can grant
+read access to their own data without the provider reviewing the integration or granting
+production API access. Before enabling a source, verify setup, the connection test,
+discovery, a load to Iceberg, and a repeat run with a customer-controlled account.
+Verify credential renewal for sources with expiring tokens.
 
-| | Sources |
+| Priority | Sources |
 |---|---|
-| **Kept** | PostgreSQL, MySQL/MariaDB (done); SQL Server, MongoDB, Google Sheets, GA4 (service account in the customer's Google Cloud), Facebook Ads (own ad accounts through a Meta app in development mode), Haravan, KiotViet, Shopify (custom app token), HubSpot (private app token), generic REST API |
-| **Dropped** | Google Ads (Google-approved developer token), TikTok Ads (app review), Shopee and TikTok Shop (partner programmes) |
+| Available | PostgreSQL, MySQL/MariaDB and CSV Upload |
+| Preview | Google Sheets. Use a customer-owned service account with access to the selected spreadsheet. |
+| First batch | Files in a shared Google Drive folder and GA4 reports. Use a customer-owned service account and grant read access to the selected resources. |
+| Next batch | Shopify products using client credentials for a merchant-owned app in the same organization as the store. HubSpot CRM using an account-level Service Key with read scopes. |
+| Later | SQL Server, MongoDB, REST API, Lark Base using an internal app, and Google Ad Manager for existing publisher networks. Kafka belongs to the streaming milestone. |
+| Vietnam backlog | Haravan and KiotViet remain Coming soon. Consider Nhanh.vn, Pancake and GetFly after the international batch. Check KiotViet Retail and F&B separately. |
+| Deferred | Facebook Ads and Page Insights until production access without provider review is verified. Skip Google Ads, TikTok Ads, Shopee, TikTok Shop, Amazon Seller and Amazon Ads while their production access requires an application or has no verified self-service route. |
 
-- Facebook Ads is kept on the assumption that development-mode access to the business's
-  own ad accounts is enough, with lower rate limits. Confirm this before building it, or
-  drop it as well.
-- Destinations need no approval: BigQuery, ClickHouse, S3 and SQL Server stay planned.
-- The factory wizard and the app show the same list.
+- Google Ads now grants production access to the Google Cloud project. Explorer or higher
+  still requires an application. [Google Ads API access levels](https://developers.google.com/google-ads/api/docs/api-policy/access-levels)
+- Confirm Shopify order and customer data access before expanding beyond products.
+  [Shopify client credentials](https://shopify.dev/docs/apps/build/authentication-authorization/client-credentials-grant)
+- HubSpot Service Keys are the setup path for new internal data integrations.
+  [HubSpot Service Keys](https://developers.hubspot.com/blog/hubspot-service-keys-the-right-api-credential-for-data-integrations)
+- BigQuery, ClickHouse, S3 and SQL Server remain planned as destinations.
 
 ## D-020: Schedules, cancelling and failure notifications (Accepted, 2026-11-25)
 
@@ -574,6 +583,59 @@ is possible later.
 
 **Not in F5:** filters shared by the whole dashboard, drag-and-drop layout (tiles move with
 arrows), sharing outside the app, and scheduled reports.
+
+## D-027: Users and roles: Admin, Editor, Viewer (Accepted, 2026-11-30)
+
+**Roles** (`users.role`, migration 0009; former admins became `admin`). Each role can do
+everything the ones before it can:
+
+| | Viewer | Editor | Admin |
+|---|:-:|:-:|:-:|
+| View dashboards | ✓ | ✓ | ✓ |
+| Create and edit dashboards | | ✓ | ✓ |
+| Connections, transformations, runs, SQL, notebooks | | ✓ | ✓ |
+| Read sources and destinations (to build connections; secrets are never sent) | | ✓ | ✓ |
+| Change sources and destinations, notification channels, users | | | ✓ |
+
+**Enforcement** is in the API, per router: `deps.require(read, write)` checks the role for
+GET requests and for changes. The UI hides what a role cannot use, but does not grant
+anything.
+
+**Accounts:**
+- An admin adds a user with a role. The app makes a temporary password, shown to the admin
+  once, to pass on.
+- Until the user replaces it, every API except me, change password and sign out answers 403
+  (`password_change_required`). The UI shows only the password form.
+- Changing a role, resetting a password or deleting a user signs that user out everywhere
+  and stops their notebook kernels, so a kernel never keeps rights its user lost.
+- There is always one admin: the last one cannot be demoted or deleted, and nobody deletes
+  their own account.
+
+**Later:** sign-in through the company's identity provider (the app as an OIDC client for
+Google or Microsoft; Keycloak optional), and per-table data access through Trino file-based
+access control with each user's own identity. The matrix may change as customers use it.
+
+## D-028: CSV and Google Sheets as snapshot sources (Accepted, 2026-11-30)
+
+**Snapshot sources** read a whole table each run, so they support Replace only. They share
+discovery and dlt extraction (`sources/snapshot.py`). Every column arrives as text. Names
+come from the header row: lower-cased, accents removed ("đ" becomes "d"), anything else
+turned into `_`, and repeated names refused. A load holds at most 100,000 data rows and
+256 columns.
+
+**CSV Upload:**
+- One UTF-8 file up to 5 MiB, with comma, semicolon or tab.
+- The file is stored with the source, encrypted like a password.
+- A replacement is checked before the saved file is changed.
+- Errors name the line, never cell values.
+
+**Google Sheets** reads one tab with the customer's own service account (read-only scope),
+shared on the spreadsheet as Viewer. This fits D-019: no review by Google is needed.
+- The key file's token endpoint is ignored, and Google's own is always used.
+- Responses are capped at 5 MiB, with timeouts and no redirects.
+- The private key is masked in logs.
+- It is a preview behind `PIPECRATE_GOOGLE_SHEETS_ENABLED` until it has been verified with
+  a real shared spreadsheet and service account.
 
 ## Open risks and questions
 

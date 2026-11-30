@@ -7,9 +7,9 @@ from sqlalchemy import func, select
 
 from pipecrate import sql as engine
 from pipecrate.db import SavedQuery, utcnow
-from pipecrate.deps import AppSettings, CurrentUser, Db, current_user
+from pipecrate.deps import AppSettings, CurrentUser, Db, require
 
-router = APIRouter(prefix="/api", dependencies=[Depends(current_user)])
+router = APIRouter(prefix="/api", dependencies=[Depends(require("editor"))])
 MAX_SQL = 100_000
 SCHEMA_PATTERN = r"^[a-z_][a-z0-9_]{0,127}$"
 

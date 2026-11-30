@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+import logging
 import re
 import secrets
 import threading
@@ -22,6 +23,7 @@ from dataclasses import dataclass, field
 
 from pipecrate.settings import Notebooks
 
+log = logging.getLogger(__name__)
 TABLE_MIME = "application/vnd.pipecrate.table+json"
 IMAGE_MIMES = ("image/png", "image/jpeg", "image/svg+xml")
 MAX_OUTPUT = 4_000_000  # characters of output kept per run (images included)
@@ -307,6 +309,17 @@ class Kernels:
                 del self._sessions[(session.notebook_id, session.user_id)]
         for session in doomed:
             self.gateway.shutdown(session.kernel_id)
+
+    def revoke_user(self, user_id: int) -> None:
+        """Forget the user's tokens before attempting to shut down their kernels."""
+        with self._mutex:
+            doomed = [key for key in self._sessions if key[1] == user_id]
+            sessions = [self._sessions.pop(key) for key in doomed]
+        for session in sessions:
+            try:
+                self.gateway.shutdown(session.kernel_id)
+            except GatewayError:
+                log.warning("Could not stop a revoked notebook kernel", exc_info=True)
 
     def _session(self, notebook_id: int, user_id: int) -> tuple[Session, bool]:
         if not self.gateway:

@@ -2,15 +2,21 @@
 
 from __future__ import annotations
 
+from contextlib import AbstractContextManager
 from dataclasses import asdict
-from typing import Any, Protocol
-
-from sqlalchemy.engine import Engine
+from typing import TYPE_CHECKING, Any, Protocol
 
 from pipecrate.connectors import ConfigError, Field, TestResult
 from pipecrate.settings import Settings
 
+if TYPE_CHECKING:
+    from dlt.extract import DltSource
+
 __all__ = ["ConfigError", "SourceType", "catalog", "registry"]
+
+
+class SourceReadError(ValueError):
+    """A read failure whose message is safe to show without source values or credentials."""
 
 
 class SourceType(Protocol):
@@ -18,6 +24,7 @@ class SourceType(Protocol):
     title: str
     description: str
     fields: tuple[Field, ...]
+    sync_modes: tuple[str, ...]
 
     def parse(self, config: dict, secret: dict | None, stored_secret: dict | None,
               settings: Settings) -> tuple[dict, dict | None]: ...
@@ -31,35 +38,40 @@ class SourceType(Protocol):
     def discover(self, config: dict, secret: dict | None,
                  schema: str | None) -> dict[str, Any]: ...
 
-    def engine(self, config: dict, secret: dict | None) -> Engine: ...
+    def extract(self, config: dict, secret: dict | None, schema: str,
+                tables: list[dict]) -> AbstractContextManager[DltSource]: ...
 
 
-# Listed as "coming soon"; nothing implements them yet. Only sources a business can connect
-# with its own account and credentials, with no approval from the provider (D-019).
+# Coming soon, in priority order. See D-019 for the requirements to enable a source.
 UPCOMING = [
-    {"id": "sqlserver", "title": "SQL Server", "description": "Microsoft SQL Server tables."},
-    {"id": "mongodb", "title": "MongoDB", "description": "Collections as tables."},
     {"id": "ga4", "title": "Google Analytics 4",
      "description": "Reports, via a service account in your Google Cloud project."},
+    {"id": "shopify", "title": "Shopify", "description": "Products from your store catalog."},
+    {"id": "hubspot", "title": "HubSpot", "description": "CRM data via a scoped service key."},
+    {"id": "sqlserver", "title": "SQL Server", "description": "Microsoft SQL Server tables."},
+    {"id": "mongodb", "title": "MongoDB", "description": "Collections as tables."},
+    {"id": "rest-api", "title": "REST API", "description": "Read data from JSON APIs."},
     {"id": "facebook-ads", "title": "Facebook Ads",
-     "description": "Your own ad accounts, via a Meta app in development mode."},
+     "description": "Campaign performance and ad reporting."},
     {"id": "haravan", "title": "Haravan", "description": "Orders, customers, products."},
     {"id": "kiotviet", "title": "KiotViet", "description": "Sales, products, inventory."},
-    {"id": "shopify", "title": "Shopify", "description": "Orders, products, customers."},
-    {"id": "google-sheets", "title": "Google Sheets", "description": "Sheets as tables."},
-    {"id": "hubspot", "title": "HubSpot", "description": "Contacts, deals, companies."},
-    {"id": "rest-api", "title": "REST API", "description": "Any JSON API, described in a form."},
 ]
 
 
 def registry() -> dict[str, SourceType]:
+    from pipecrate.sources.csv import CsvSource
+    from pipecrate.sources.sheets import SheetsSource
     from pipecrate.sources.sql import MySQLSource, PostgresSource
 
-    return {t.id: t for t in (PostgresSource(), MySQLSource())}
+    return {t.id: t for t in (PostgresSource(), MySQLSource(), CsvSource(), SheetsSource())}
 
 
 def catalog(settings: Settings) -> dict:
-    types = [{"id": t.id, "title": t.title, "description": t.description, "available": True,
-              "fields": [asdict(f) for f in t.fields]} for t in registry().values()]
+    types = []
+    for source in registry().values():
+        available = source.id != "google-sheets" or settings.google_sheets_enabled
+        types.append({"id": source.id, "title": source.title, "description": source.description,
+                      "available": available,
+                      "fields": [asdict(f) for f in source.fields] if available else []})
     types += [{**u, "available": False, "fields": []} for u in UPCOMING]
     return {"types": types}

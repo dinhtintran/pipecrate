@@ -59,9 +59,17 @@ class User(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     username: Mapped[str] = mapped_column(String(32), unique=True)
     password_hash: Mapped[str] = mapped_column(String(255))
-    is_admin: Mapped[bool] = mapped_column(Boolean, default=False)
+    # admin: everything, including users, sources, destinations and notifications;
+    # editor: connections, transformations, SQL, notebooks, dashboards; viewer: dashboards.
+    role: Mapped[str] = mapped_column(String(16), default="viewer")
+    # Set for a temporary password an admin gave out: the user must choose their own first.
+    must_change_password: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     password_changed_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+    @property
+    def is_admin(self) -> bool:
+        return self.role == "admin"
 
 
 class AuthSession(Base):

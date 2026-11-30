@@ -5,9 +5,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select, update
 
 from pipecrate.db import Connection, Run, Transformation, utcnow
-from pipecrate.deps import AppRunner, CurrentUser, Db, current_user
+from pipecrate.deps import AppRunner, CurrentUser, Db, require
 
-router = APIRouter(prefix="/api", dependencies=[Depends(current_user)])
+router = APIRouter(prefix="/api", dependencies=[Depends(require("editor"))])
 ACTIVE = ("queued", "running")
 
 

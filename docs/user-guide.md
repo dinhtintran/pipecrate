@@ -66,17 +66,46 @@ BigQuery, ClickHouse, SQL Server and S3 are listed as coming soon.
 
 ## Sources
 
-A source is a database PipeCrate reads from. It never writes to it, so a read-only user is
-enough.
+A source supplies data for a connection. Read access is enough for a database or
+spreadsheet. Admins manage sources and Editors can use them in connections.
 
-- **Types:** PostgreSQL 12+ and MySQL 5.7+ / MariaDB 10.3+. Coming soon: SQL Server,
-  MongoDB, Google Sheets, GA4, Facebook Ads, Haravan, KiotViet, Shopify, HubSpot and REST
-  APIs. Only sources you can connect with your own account are planned. Sources that
-  need the provider's approval, such as Google Ads, Shopee or TikTok Shop, are not.
-- **Saving runs a test.** It checks that the app can connect, and counts the tables the user
-  can see.
+- **Available** sources include PostgreSQL 12+, MySQL 5.7+ / MariaDB 10.3+ and CSV Upload.
+- **Coming soon** includes Google Sheets, GA4, Shopify, HubSpot, SQL Server,
+  MongoDB, REST API, Facebook Ads, Haravan and KiotViet. To become available, a source
+  must pass a real sync using customer-owned credentials and require no provider approval
+  for production API access. See [the source roadmap](decisions.md#d-019-only-sources-that-need-no-provider-approval-accepted-2026-11-25).
+- **Saving runs a test.** For a database it counts visible tables. For CSV and Sheets it
+  checks the header and rows.
 - **TLS:** MySQL's `require` uses TLS without verifying the certificate. Choose `disable`
   for servers without TLS, which includes MariaDB by default.
+
+### CSV Upload
+
+1. In **Sources**, add **CSV Upload**, select a UTF-8 file and choose its delimiter.
+2. Use a header row with unique names. PipeCrate converts headers to SQL column names
+   and loads cell values as text, preserving IDs such as `001`. The limits are 5 MiB,
+   100,000 data rows, and 256 columns.
+3. In **Connections**, select this source, a destination and the **data** table. Run the
+   connection. Each run replaces the destination table with the saved file's contents.
+4. To refresh the data, edit the source, select the new file, and run the same connection.
+   PipeCrate keeps the saved file encrypted and uses it on scheduled runs as well.
+
+### Google Sheets preview
+
+The preview is disabled by default. To verify it on your installation, set
+`PIPECRATE_GOOGLE_SHEETS_ENABLED=true` in `deploy/.env`, then recreate the
+`pipecrate` service. For a standalone runtime, set `RUNTIME_GOOGLE_SHEETS_ENABLED=true`.
+
+1. Enable the Google Sheets API in your Google Cloud project. Use a service account
+   and a JSON key allowed by your organization.
+2. Share the spreadsheet with the service account's email as **Viewer**.
+3. In **Sources**, add **Google Sheets**, enter the spreadsheet URL and exact tab name,
+   and select the service account key file. Test and save.
+4. Create a connection for the **data** table. Each run reads the tab again and replaces
+   the destination table. Cells are loaded as formatted text. Keep unique headers in the
+   first row, with at most 256 columns, 100,000 data rows, and 5 MiB per API response.
+
+See [Google's service account setup](https://developers.google.com/workspace/guides/create-credentials).
 
 ## Connections
 
@@ -290,6 +319,26 @@ between send nothing, so a schedule of every 15 minutes cannot flood the chat.
 Back up `PIPECRATE_SECRET_KEY`. If it changes or is lost, stored credentials cannot be
 decrypted and must be entered again.
 
+## Users and roles
+
+An Admin opens **Users** and selects **Add user** to create an account. Copy the temporary
+password shown after creation and share it securely. The user chooses a new password
+at first sign-in.
+
+| Access | Admin | Editor | Viewer |
+| --- | --- | --- | --- |
+| Manage users, notifications, sources and destinations | Yes | | |
+| Create, edit and run connections and transformations | Yes | Yes | |
+| Use SQL and notebooks | Yes | Yes | |
+| Create and edit dashboards | Yes | Yes | |
+| View dashboards | Yes | Yes | Yes |
+| View run history | Yes | Yes | |
+
+Editors can select existing sources and destinations and discover source tables in the
+Connection editor. Users change their own password under **Account**. Changing a role or
+resetting a password in **Users** signs the affected user out. Reset issues a new temporary
+password. To step down as the last Admin, first promote another user.
+
 ## Forgot the password
 
 ```bash
@@ -314,8 +363,8 @@ This also signs the user out on every device.
 
 ## Limitations
 
-- The connection test and the email check reach whatever host and port you enter, from
-  inside the platform. Only signed-in users can run them.
+- Admins can run connection tests and email checks. The platform reaches the host and
+  port entered in the form.
 - Platform destinations use the PostgreSQL admin role. Least-privilege loader roles come
   later.
 - One timezone for the whole app. Notifications go to every channel; you cannot route a
@@ -328,8 +377,7 @@ This also signs the user out on every device.
   dragging.
 - Transformations cannot depend on each other yet, and an "Update by key" transformation
   does not delete rows that left the query; use Replace for that.
-- There is one admin account. Inviting users and assigning roles come later.
-- Notebook Python sessions share one container: anyone who can use notebooks is trusted
-  with all of them. Results appear when a cell finishes, not while it runs.
+- Notebook Python sessions share one container. Grant the Admin and Editor roles to people
+  trusted with all notebooks. Results appear when a cell finishes.
 - The app's own data needs the bundled PostgreSQL; no other metadata database is
   supported.

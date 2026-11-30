@@ -30,6 +30,7 @@ place. Rules:
 | Notebooks | Built into the app: SQL cells, and Python cells in Jupyter kernels (Kernel Gateway) that read the lakehouse through the app | Done (F3) |
 | Transformations | A saved SELECT written to a lakehouse table (replace, add, or update by key), run now, on a schedule, or after a connection; run by the same runner through Trino | Done (F4) |
 | Dashboards | Built into the app: tiles (charts, numbers, tables, notes) over lakehouse tables, read-only, cached until new data arrives | Done (F5) |
+| File and spreadsheet ingestion | CSV Upload and Google Sheets use the same connections and workers as SQL sources | F6, Sheets in opt-in preview |
 
 ## 3. Code map
 
@@ -56,8 +57,8 @@ place. Rules:
 
 ## 4. Security model
 
-- Every `/api` route except health and login needs a signed-in session (HttpOnly,
-  SameSite=Strict cookie; only a hash of the token is stored).
+- App APIs enforce Admin, Editor or Viewer access using a signed-in session (HttpOnly,
+  SameSite=Strict cookie, with only a hash of the token stored). Health is public.
 - Mutating requests need the `X-PipeCrate-Client` header, which browsers cannot send
   cross-site without a CORS preflight. None is allowed.
 - Credentials are encrypted with a key derived from `PIPECRATE_SECRET_KEY` and are never
@@ -65,7 +66,8 @@ place. Rules:
 - Ports bind to `127.0.0.1` by default. Remote access goes through a reverse proxy with
   HTTPS.
 - Notebook Python code runs in its own container on a network shared only with the app.
-  It reads the lakehouse through the app with a per-kernel token (D-024).
+  Admins and Editors can run Python. Each kernel reads the lakehouse through the app
+  with a per-kernel token tied to its user's current role (D-024).
 
 ## 5. Roadmap
 
@@ -83,5 +85,8 @@ Work one slice at a time; each ends with something a user can see working.
    now, on a schedule, or after a connection~~ Done (D-025).
 6. ~~**F5 Dashboards.** Built into the app (not Superset): charts, numbers, tables and notes
    over lakehouse tables~~ Done (D-026).
-7. **Later.** More sources (D-019 list), data alerts, more users and roles, real-time
+7. ~~**Users and roles.** Admin, Editor and Viewer permissions with a Users page~~ Done.
+8. **F6 Batch sources.** CSV Upload and Google Sheets preview. Verify Google Sheets with
+   a shared spreadsheet and a customer-owned service account before enabling it by default.
+9. **Later.** More sources (D-019 list), data alerts, real-time
    (Kafka, Flink).

@@ -446,6 +446,7 @@ pre.cell-text.stderr { color: var(--warn); }
 .auth-card { width: 100%; max-width: 380px; display: flex; flex-direction: column; gap: 16px;
   padding: 32px; box-shadow: var(--shadow-pop); }
 .auth-card h1 { margin: 4px 0 0; font-size: 20px; }
+.password-gate .page { width: min(100%, 26rem); }
 
 /* -- Small screens and motion ----------------------------------------------------------- */
 @media (max-width: 1150px) {

@@ -10,10 +10,10 @@ from sqlalchemy import func, select
 from pipecrate import charts
 from pipecrate import sql as engine
 from pipecrate.db import Dashboard, DashboardTile, utcnow
-from pipecrate.deps import AppSettings, CurrentUser, Db, current_user
+from pipecrate.deps import AppSettings, CurrentUser, Db, require
 from pipecrate.routes.sql import MAX_SQL
 
-router = APIRouter(prefix="/api", dependencies=[Depends(current_user)])
+router = APIRouter(prefix="/api", dependencies=[Depends(require("viewer", "editor"))])
 WIDTHS = (3, 4, 6, 8, 12)
 MAX_TILES = 60
 
@@ -110,19 +110,24 @@ def _query(work):
         raise HTTPException(502, str(exc)) from exc
 
 
-def _tile_view(tile: DashboardTile) -> dict:
-    return {"id": tile.id, "title": tile.title, "source": tile.source, "viz": tile.viz,
+def _tile_view(tile: DashboardTile, can_edit: bool = True) -> dict:
+    source = tile.source
+    if source is not None and not can_edit:
+        keys = ("mode", "x", "bucket", "series", "measures") if source["mode"] == "table" \
+            else ("mode",)
+        source = {key: source[key] for key in keys if key in source}
+    return {"id": tile.id, "title": tile.title, "source": source, "viz": tile.viz,
             "width": tile.width, "position": tile.position}
 
 
-def _view(session, row: Dashboard, tiles: bool = True) -> dict:
+def _view(session, row: Dashboard, tiles: bool = True, can_edit: bool = True) -> dict:
     rows = session.scalars(select(DashboardTile).where(DashboardTile.dashboard_id == row.id)
                            .order_by(DashboardTile.position, DashboardTile.id)).all()
     view = {"id": row.id, "name": row.name, "description": row.description,
             "tileCount": len(rows), "createdAt": row.created_at.isoformat(),
             "updatedAt": row.updated_at.isoformat()}
     if tiles:
-        view["tiles"] = [_tile_view(t) for t in rows]
+        view["tiles"] = [_tile_view(t, can_edit) for t in rows]
     return view
 
 
@@ -167,9 +172,9 @@ def create_dashboard(body: DashboardIn, db: Db, user: CurrentUser):
 
 
 @router.get("/dashboards/{dashboard_id}")
-def get_dashboard(dashboard_id: int, db: Db):
+def get_dashboard(dashboard_id: int, db: Db, user: CurrentUser):
     with db.session() as session:
-        return _view(session, _get(session, dashboard_id))
+        return _view(session, _get(session, dashboard_id), can_edit=user.role != "viewer")
 
 
 @router.put("/dashboards/{dashboard_id}")
@@ -245,7 +250,7 @@ def order_tiles(dashboard_id: int, body: OrderIn, db: Db):
 
 
 @router.get("/dashboards/{dashboard_id}/tiles/{tile_id}/data")
-def tile_data(dashboard_id: int, tile_id: int, db: Db, settings: AppSettings,
+def tile_data(dashboard_id: int, tile_id: int, db: Db, settings: AppSettings, user: CurrentUser,
               refresh: bool = Query(default=False)):
     with db.session() as session:
         tile = _tile(session, dashboard_id, tile_id)
@@ -253,7 +258,16 @@ def tile_data(dashboard_id: int, tile_id: int, db: Db, settings: AppSettings,
     if source is None:
         raise HTTPException(409, "This tile has no data.")
     lake = _lake(settings)
-    return _query(lambda: charts.data(db, lake, tile_id, source, refresh))
+    try:
+        result = _query(lambda: charts.data(db, lake, tile_id, source, refresh))
+    except HTTPException as exc:
+        if user.role == "viewer":
+            raise HTTPException(exc.status_code, "This tile could not load. Ask an editor "
+                                 "to check its query.") from exc
+        raise
+    if user.role == "viewer":
+        result.pop("sql", None)
+    return result
 
 
 @router.post("/tiles/preview")

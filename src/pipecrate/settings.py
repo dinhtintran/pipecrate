@@ -79,6 +79,7 @@ class Settings:
     public_url: str = ""
     lakehouse: Lakehouse | None = None
     notebooks: Notebooks | None = None
+    google_sheets_enabled: bool = False
 
     @property
     def tz(self) -> ZoneInfo:
@@ -109,6 +110,7 @@ class Settings:
             public_url=_public_url(env.get("RUNTIME_PUBLIC_URL", "")),
             lakehouse=_lakehouse(env),
             notebooks=_notebooks(env),
+            google_sheets_enabled=env.get("RUNTIME_GOOGLE_SHEETS_ENABLED", "").lower() == "true",
         )
 
 

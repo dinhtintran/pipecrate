@@ -1,9 +1,9 @@
 import {
   BellSimple, ChartBar, ClockCounterClockwise, Database, FlowArrow, Function, type Icon, List, Notebook,
-  SidebarSimple, SignOut, SquaresFour, TerminalWindow, TrayArrowDown, X,
+  SidebarSimple, SignOut, SquaresFour, TerminalWindow, TrayArrowDown, UsersThree, X,
 } from "@phosphor-icons/react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, type ConnectorKind, type User } from "./api";
+import { api, SESSION_EXPIRED, type ConnectorKind, type Role, type User } from "./api";
 import { Logo } from "./components";
 import { Account } from "./pages/Account";
 import { ConnectionEditor } from "./pages/connections/ConnectionEditor";
@@ -21,33 +21,38 @@ import { SqlPage } from "./pages/sql/SqlPage";
 import { TransformationDetail } from "./pages/transformations/TransformationDetail";
 import { TransformationEditor } from "./pages/transformations/TransformationEditor";
 import { TransformationList } from "./pages/transformations/TransformationList";
+import { Users } from "./pages/Users";
 
-type NavItem = { id: string; label: string; icon: Icon };
+type NavItem = { id: string; label: string; icon: Icon; role: Role };
+const ROLE_RANK: Record<Role, number> = { viewer: 0, editor: 1, admin: 2 };
 
 /** Grouped by the flow of work: bring data in, shape and explore it, then watch it. */
 const NAV: { label: string | null; items: NavItem[] }[] = [
   { label: null, items: [
-    { id: "overview", label: "Overview", icon: SquaresFour },
-    { id: "dashboards", label: "Dashboards", icon: ChartBar },
+    { id: "overview", label: "Overview", icon: SquaresFour, role: "editor" },
+    { id: "dashboards", label: "Dashboards", icon: ChartBar, role: "viewer" },
   ] },
   { label: "Ingest", items: [
-    { id: "connections", label: "Connections", icon: FlowArrow },
-    { id: "sources", label: "Sources", icon: Database },
-    { id: "destinations", label: "Destinations", icon: TrayArrowDown },
+    { id: "connections", label: "Connections", icon: FlowArrow, role: "editor" },
+    { id: "sources", label: "Sources", icon: Database, role: "admin" },
+    { id: "destinations", label: "Destinations", icon: TrayArrowDown, role: "admin" },
   ] },
   { label: "Analyze", items: [
-    { id: "transformations", label: "Transformations", icon: Function },
-    { id: "sql", label: "SQL", icon: TerminalWindow },
-    { id: "notebooks", label: "Notebooks", icon: Notebook },
+    { id: "transformations", label: "Transformations", icon: Function, role: "editor" },
+    { id: "sql", label: "SQL", icon: TerminalWindow, role: "editor" },
+    { id: "notebooks", label: "Notebooks", icon: Notebook, role: "editor" },
   ] },
   { label: "Monitor", items: [
-    { id: "runs", label: "Runs", icon: ClockCounterClockwise },
-    { id: "channels", label: "Notifications", icon: BellSimple },
+    { id: "runs", label: "Runs", icon: ClockCounterClockwise, role: "editor" },
+  ] },
+  { label: "Admin", items: [
+    { id: "channels", label: "Notifications", icon: BellSimple, role: "admin" },
+    { id: "users", label: "Users", icon: UsersThree, role: "admin" },
   ] },
 ];
 
 function currentRoute(): string {
-  return window.location.hash.replace(/^#\/?/, "") || "overview";
+  return window.location.hash.replace(/^#\/?/, "");
 }
 
 const toId = (value?: string) => {
@@ -74,7 +79,10 @@ export function App() {
 
   useEffect(() => {
     // Any failure (401, or the server being unreachable) shows the sign-in form.
-    api.me().then(setUser).catch(() => setUser(null));
+    const expired = () => setUser(null);
+    window.addEventListener(SESSION_EXPIRED, expired);
+    api.me().then(setUser).catch(expired);
+    return () => window.removeEventListener(SESSION_EXPIRED, expired);
   }, []);
 
   const signOut = useCallback(async () => {
@@ -85,8 +93,21 @@ export function App() {
 
   if (user === undefined) return <div className="loading" aria-busy="true">Loading…</div>;
   if (user === null) return <Login onSignedIn={setUser} />;
+  if (user.mustChangePassword) {
+    return <div className="auth password-gate">
+      <Account user={user} onChanged={setUser} onSignOut={signOut} />
+    </div>;
+  }
 
-  const [top, sub, extra, more] = route.split("/");
+  const canEdit = ROLE_RANK[user.role] >= ROLE_RANK.editor;
+  const home = canEdit ? "overview" : "dashboards";
+  const [requested, sub, extra, more] = route.split("/");
+  const nav = NAV.map(({ label, items }) => ({
+    label, items: items.filter((item) => ROLE_RANK[user.role] >= ROLE_RANK[item.role]),
+  })).filter((group) => group.items.length);
+  const top = requested || home;
+  const allowed = (top === "account" || nav.some((group) => group.items.some((item) => item.id === top)))
+    && (canEdit || top !== "dashboards" || extra !== "tiles");
   return (
     <div className={`shell${compact ? " compact-nav" : ""}${menuOpen ? " menu-open" : ""}`}
          onKeyDown={(event) => {
@@ -110,7 +131,7 @@ export function App() {
                 onClick={() => setMenuOpen((value) => !value)}>
           {menuOpen ? <X size={19} aria-hidden /> : <List size={19} aria-hidden />}
         </button>
-        <a href="#/overview" className="brand" onClick={() => setMenuOpen(false)}>
+        <a href={`#/${home}`} className="brand" onClick={() => setMenuOpen(false)}>
           <Logo /><span className="brand-name">PipeCrate</span>
         </a>
         <div className="user-box">
@@ -128,7 +149,7 @@ export function App() {
       </header>
       <aside className="sidebar" id="workspace-nav">
         <nav className="nav" aria-label="Main">
-          {NAV.map((group) => (
+          {nav.map((group) => (
             <div className="nav-group" key={group.label ?? "home"}>
               {group.label && <span className="nav-label">{group.label}</span>}
               {group.items.map(({ id, label, icon: ItemIcon }) => (
@@ -146,27 +167,42 @@ export function App() {
           ))}
         </nav>
       </aside>
-      <main ref={workspace} className="main" tabIndex={-1}>{page(top, sub, extra, user, setUser, more)}</main>
+      <main ref={workspace} className="main" tabIndex={-1}>
+        {allowed ? page(top, sub, extra, more, user, setUser, signOut) : (
+          <section className="page narrow">
+            <h1>Page unavailable</h1>
+            <div className="card stack-sm">
+              <p>Your role does not have access to this page.</p>
+              <p><a href={`#/${home}`}>Back to {canEdit ? "Overview" : "Dashboards"}</a></p>
+            </div>
+          </section>
+        )}
+      </main>
     </div>
   );
 }
 
-function page(top: string, sub: string | undefined, extra: string | undefined, user: User,
-              setUser: (u: User) => void,
-              more?: string) {
+function page(top: string, sub: string | undefined, extra: string | undefined,
+              more: string | undefined, user: User, setUser: (u: User) => void,
+              signOut: () => Promise<void>) {
+  const isAdmin = user.role === "admin";
   switch (top) {
     case "account":
       return <Account user={user} onChanged={setUser} />;
+    case "users":
+      return <Users username={user.username} onSessionChanged={signOut} />;
     case "sources":
     case "destinations":
     case "channels":
       return connectorPage(top, sub, extra);
     case "connections": {
       const id = toId(sub);
-      if (sub === "new") return <ConnectionEditor key="new" />;
-      if (id && extra === "edit") return <ConnectionEditor key={`edit-${id}`} id={id} />;
-      if (id) return <ConnectionDetail key={id} id={id} />;
-      return <ConnectionList />;
+      if (sub === "new") return <ConnectionEditor key="new" canManageConnectors={isAdmin} />;
+      if (id && extra === "edit") {
+        return <ConnectionEditor key={`edit-${id}`} id={id} canManageConnectors={isAdmin} />;
+      }
+      if (id) return <ConnectionDetail key={id} id={id} canManageConnectors={isAdmin} />;
+      return <ConnectionList canManageConnectors={isAdmin} />;
     }
     case "transformations": {
       const id = toId(sub);
@@ -177,11 +213,13 @@ function page(top: string, sub: string | undefined, extra: string | undefined, u
     }
     case "dashboards": {
       const id = toId(sub);
+      const canEdit = user.role !== "viewer";
       if (id && extra === "tiles") {
         const tile = toId(more);
         return <TileEditor key={`${id}-${more}`} dashboardId={id} tileId={tile ?? undefined} />;
       }
-      return id ? <DashboardPage key={id} id={id} /> : <DashboardList />;
+      return id ? <DashboardPage key={id} id={id} canEdit={canEdit} />
+        : <DashboardList canEdit={canEdit} />;
     }
     case "sql": {
       const id = toId(sub);
@@ -196,7 +234,7 @@ function page(top: string, sub: string | undefined, extra: string | undefined, u
       return id ? <RunDetail key={id} id={id} /> : <RunList />;
     }
     default:
-      return <Overview />;
+      return <Overview canManageConnectors={isAdmin} />;
   }
 }
 

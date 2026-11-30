@@ -16,13 +16,14 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, select
 
+from pipecrate import auth
 from pipecrate import sql as engine
-from pipecrate.db import Notebook, utcnow
-from pipecrate.deps import AppKernels, AppSettings, CurrentUser, Db, current_user
+from pipecrate.db import Notebook, User, utcnow
+from pipecrate.deps import AppKernels, AppSettings, CurrentUser, Db, require
 from pipecrate.kernels import GatewayError
 from pipecrate.routes.sql import MAX_SQL, SCHEMA_PATTERN
 
-router = APIRouter(prefix="/api/notebooks", dependencies=[Depends(current_user)])
+router = APIRouter(prefix="/api/notebooks", dependencies=[Depends(require("editor"))])
 kernel_router = APIRouter(prefix="/api/kernel")
 MAX_CELLS = 300
 MAX_BODY = 32 * 1024 * 1024  # bytes of a saved notebook, outputs included
@@ -250,12 +251,17 @@ def restart(notebook_id: int, user: CurrentUser, kernels: AppKernels):
 # -- sql() inside Python kernels -------------------------------------------------------
 
 @kernel_router.post("/sql")
-def kernel_sql(body: KernelQueryIn, settings: AppSettings, kernels: AppKernels,
+def kernel_sql(body: KernelQueryIn, settings: AppSettings, kernels: AppKernels, db: Db,
                authorization: Annotated[str, Header()] = ""):
     token = authorization.removeprefix("Bearer ").strip()
-    if not token or kernels.by_token(token) is None:
+    kernel = kernels.by_token(token) if token else None
+    if kernel is None:
         raise HTTPException(401, "This Python session is not connected to PipeCrate. "
                                  "Restart Python from the notebook toolbar.")
+    with db.session() as session:
+        user = session.get(User, kernel.user_id)
+        if user is None or user.must_change_password or not auth.has_role(user, "editor"):
+            raise HTTPException(403, "This Python session no longer has access to the lakehouse.")
     if settings.lakehouse is None:
         raise HTTPException(409, "This platform has no lakehouse configured.")
     try:

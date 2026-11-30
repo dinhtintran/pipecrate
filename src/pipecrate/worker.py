@@ -155,12 +155,11 @@ def _execute_transformation(run_id: int, name: str, plan: transform.Plan, settin
 
 def _load(plan: dict, src_type, dst_type, settings: Settings) -> dict[str, int]:
     import dlt
-    from dlt.sources.sql_database import sql_database
 
     config = plan["config"]
     tables = config["tables"]
     prefix = config.get("tablePrefix", "")
-    src_kind, src_config, src_secret, src_name = plan["source"]
+    _, src_config, src_secret, src_name = plan["source"]
     dst_kind, dst_config, dst_secret, dst_name = plan["destination"]
     lake = settings.lakehouse if dst_kind == "lakehouse" else None
     if dst_kind == "lakehouse" and lake is None:
@@ -170,11 +169,8 @@ def _load(plan: dict, src_type, dst_type, settings: Settings) -> dict[str, int]:
              " (full reload: tables are dropped and loaded again)" if plan["full_reload"]
              else "")
 
-    engine = src_type.engine(src_config, src_secret)
     name = pipeline_name(plan["connection"])
-    try:
-        source = sql_database(credentials=engine, schema=config["schema"],
-                              table_names=[t["name"] for t in tables])
+    with src_type.extract(src_config, src_secret, config["schema"], tables) as source:
         for table in tables:
             hints = _hints(table, prefix, lake is not None)
             source.resources[table["name"]].apply_hints(**hints)
@@ -201,8 +197,6 @@ def _load(plan: dict, src_type, dst_type, settings: Settings) -> dict[str, int]:
             if lake is not None:
                 counts = _merge_into_lakehouse(lake, schema, dataset, tables, prefix, counts,
                                                plan["full_reload"])
-    finally:
-        engine.dispose()
     loaded = {f"{prefix}{t['name']}": 0 for t in tables}  # unchanged tables show 0
     loaded.update({t: n for t, n in counts.items() if not t.startswith("_dlt")})
     return loaded

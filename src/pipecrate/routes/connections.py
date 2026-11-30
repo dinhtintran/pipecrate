@@ -3,18 +3,19 @@
 # No `from __future__ import annotations`: FastAPI resolves route annotations at runtime.
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
 from sqlalchemy import func, select, update
 
 from pipecrate.connectors import ConfigError
 from pipecrate.db import Connection, Destination, Run, Source, Transformation, utcnow
-from pipecrate.deps import AppSettings, Db, current_user
+from pipecrate.deps import AppSettings, AppVault, CurrentUser, Db, require
+from pipecrate.routes.connectors import DESTINATIONS, SOURCES, discover_source
 from pipecrate.routes.runs import ACTIVE, run_view
 from pipecrate.schedule import describe, parse_schedule, upcoming
 from pipecrate.scheduler import planned
 
-router = APIRouter(prefix="/api", dependencies=[Depends(current_user)])
+router = APIRouter(prefix="/api", dependencies=[Depends(require("editor"))])
 MAX_TABLES = 500
 
 
@@ -118,10 +119,16 @@ def _get(session, connection_id: int) -> Connection:
     return row
 
 
-def _check_refs(session, body: ConnectionIn) -> None:
+def _check_refs(session, body: ConnectionIn, config: dict) -> None:
     fields = {}
-    if session.get(Source, body.sourceId) is None:
+    source = session.get(Source, body.sourceId)
+    if source is None:
         fields["sourceId"] = "Choose a source."
+    else:
+        kind = SOURCES.types().get(source.type)
+        if kind is not None and any(table["mode"] not in kind.sync_modes
+                                    for table in config["tables"]):
+            fields["tables"] = f"{kind.title} supports Replace only."
     if session.get(Destination, body.destinationId) is None:
         fields["destinationId"] = "Choose a destination."
     if fields:
@@ -149,6 +156,27 @@ def list_connections(db: Db, settings: AppSettings):
         return [_view(session, r, settings) for r in rows]
 
 
+@router.get("/connections/options")
+def connection_options(db: Db):
+    def options(session, kind):
+        types = kind.types()
+        rows = session.scalars(select(kind.model).order_by(func.lower(kind.model.name)))
+        return [{"id": row.id, "name": row.name, "type": row.type,
+                 "typeTitle": types[row.type].title if row.type in types else row.type,
+                 "schema": row.config.get("schema") if kind is DESTINATIONS else None}
+                for row in rows]
+
+    with db.session() as session:
+        return {"sources": options(session, SOURCES),
+                "destinations": options(session, DESTINATIONS)}
+
+
+@router.get("/connections/sources/{source_id}/discover")
+def discover_connection_source(source_id: int, db: Db, vault: AppVault, user: CurrentUser,
+                               schema: str | None = Query(default=None, max_length=128)):
+    return discover_source(source_id, schema, db, vault, show_details=user.is_admin)
+
+
 @router.get("/connections/{connection_id}")
 def get_connection(connection_id: int, db: Db, settings: AppSettings):
     with db.session() as session:
@@ -160,7 +188,7 @@ def create_connection(body: ConnectionIn, db: Db, settings: AppSettings):
     config = _parse_config(body.config)
     schedule = check_schedule(body.schedule, settings)
     with db.session() as session:
-        _check_refs(session, body)
+        _check_refs(session, body, config)
         _check_name(session, body.name)
         row = Connection(name=body.name, source_id=body.sourceId,
                          destination_id=body.destinationId, config=config, schedule=schedule,
@@ -177,7 +205,7 @@ def update_connection(connection_id: int, body: ConnectionIn, db: Db, settings: 
     schedule = check_schedule(body.schedule, settings)
     with db.session() as session:
         row = _get(session, connection_id)
-        _check_refs(session, body)
+        _check_refs(session, body, config)
         _check_name(session, body.name, exclude=row.id)
         if _active_run(session, row.id):
             raise HTTPException(409, "A run is in progress. Wait for it to finish, then save.")

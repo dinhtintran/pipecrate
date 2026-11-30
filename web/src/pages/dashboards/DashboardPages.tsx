@@ -12,7 +12,7 @@ import { TileContent } from "./TileView";
 const UNTITLED = "Untitled dashboard";
 const CHARTS = ["bar", "line", "area", "pie"];
 
-export function DashboardList() {
+export function DashboardList({ canEdit }: { canEdit: boolean }) {
   const [rows, setRows] = useState<DashboardSummary[] | null>(null);
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
@@ -34,7 +34,7 @@ export function DashboardList() {
     }
   }
 
-  const createButton = (
+  const createButton = canEdit && (
     <button className="primary" disabled={creating} onClick={create}>
       <Plus size={15} weight="bold" aria-hidden />{creating ? "Creating…" : "Create dashboard"}</button>
   );
@@ -50,7 +50,7 @@ export function DashboardList() {
         <section className="card empty-state">
           <ChartBar size={28} aria-hidden />
           <p><strong>No dashboards yet</strong></p>
-          <p>Put charts and numbers from your lakehouse tables on one page for everyone.</p>
+          {canEdit && <p>Put charts and numbers from your lakehouse tables on one page for everyone.</p>}
           {createButton}
         </section>
       ) : (
@@ -84,8 +84,8 @@ export function DashboardList() {
 
 type Loaded = { data?: TileData; error?: string; loading: boolean };
 
-function TileCard({ tile, loaded, first, last, onEdit, onMove, onDelete }: {
-  tile: Tile; loaded?: Loaded; first: boolean; last: boolean; onEdit: () => void;
+function TileCard({ tile, loaded, first, last, canEdit, onEdit, onMove, onDelete }: {
+  tile: Tile; loaded?: Loaded; first: boolean; last: boolean; canEdit: boolean; onEdit: () => void;
   onMove: (step: -1 | 1) => void; onDelete: () => Promise<void>;
 }) {
   const [asTable, setAsTable] = useState(false);
@@ -103,14 +103,16 @@ function TileCard({ tile, loaded, first, last, onEdit, onMove, onDelete }: {
                     aria-label={asTable ? "Show chart" : "Show as table"} onClick={() => setAsTable((v) => !v)}>
               {asTable ? <ChartBar size={16} aria-hidden /> : <Table size={16} aria-hidden />}</button>
           )}
-          <button className="icon-btn" title="Edit tile" aria-label="Edit tile" onClick={onEdit}>
-            <PencilSimple size={16} aria-hidden /></button>
-          <button className="icon-btn" title="Move earlier" aria-label="Move earlier" disabled={first}
-                  onClick={() => onMove(-1)}><ArrowLeft size={16} aria-hidden /></button>
-          <button className="icon-btn" title="Move later" aria-label="Move later" disabled={last}
-                  onClick={() => onMove(1)}><ArrowRight size={16} aria-hidden /></button>
-          <button className="icon-btn" title="Delete tile" aria-label="Delete tile" onClick={() => setConfirm(true)}>
-            <Trash size={16} aria-hidden /></button>
+          {canEdit && <>
+            <button className="icon-btn" title="Edit tile" aria-label="Edit tile" onClick={onEdit}>
+              <PencilSimple size={16} aria-hidden /></button>
+            <button className="icon-btn" title="Move earlier" aria-label="Move earlier" disabled={first}
+                    onClick={() => onMove(-1)}><ArrowLeft size={16} aria-hidden /></button>
+            <button className="icon-btn" title="Move later" aria-label="Move later" disabled={last}
+                    onClick={() => onMove(1)}><ArrowRight size={16} aria-hidden /></button>
+            <button className="icon-btn" title="Delete tile" aria-label="Delete tile" onClick={() => setConfirm(true)}>
+              <Trash size={16} aria-hidden /></button>
+          </>}
         </div>
       </header>
       {confirm ? (
@@ -135,7 +137,7 @@ function TileCard({ tile, loaded, first, last, onEdit, onMove, onDelete }: {
   );
 }
 
-export function DashboardPage({ id }: { id: number }) {
+export function DashboardPage({ id, canEdit }: { id: number; canEdit: boolean }) {
   const [dash, setDash] = useState<DashboardInfo | null>(null);
   const [tiles, setTiles] = useState<Record<number, Loaded>>({});
   const [error, setError] = useState("");
@@ -184,7 +186,7 @@ export function DashboardPage({ id }: { id: number }) {
     <div className="page wide">
       <header className="page-head">
         <a href="#/dashboards" className="back">← Dashboards</a>
-        {editing ? (
+        {canEdit && editing ? (
           <form className="stack-sm dash-rename" onSubmit={(e) => {
             e.preventDefault();
             act(async () => {
@@ -210,13 +212,17 @@ export function DashboardPage({ id }: { id: number }) {
               {dash.description && <p className="muted">{dash.description}</p>}
             </div>
             <div className="row wrap">
-              <button onClick={() => { setName(dash.name); setDescription(dash.description); setEditing(true); }}>
-                <PencilSimple size={15} aria-hidden />Rename</button>
+              {canEdit && (
+                <button onClick={() => { setName(dash.name); setDescription(dash.description); setEditing(true); }}>
+                  <PencilSimple size={15} aria-hidden />Rename</button>
+              )}
               <button disabled={!dash.tiles.some((t) => t.source)}
                       onClick={() => dash.tiles.forEach((t) => fetchTile(t, true))}>
                 <ArrowClockwise size={15} aria-hidden />Refresh</button>
-              <button className="primary" onClick={() => go(`#/dashboards/${id}/tiles/new`)}>
-                <Plus size={15} weight="bold" aria-hidden />Add tile</button>
+              {canEdit && (
+                <button className="primary" onClick={() => go(`#/dashboards/${id}/tiles/new`)}>
+                  <Plus size={15} weight="bold" aria-hidden />Add tile</button>
+              )}
             </div>
           </div>
         )}
@@ -227,14 +233,16 @@ export function DashboardPage({ id }: { id: number }) {
         <section className="card empty-state">
           <ChartBar size={28} aria-hidden />
           <p><strong>This dashboard is empty</strong></p>
-          <p>Add a chart, a number or a table from any lakehouse table.</p>
-          <button className="primary" onClick={() => go(`#/dashboards/${id}/tiles/new`)}>
-            <Plus size={15} weight="bold" aria-hidden />Add tile</button>
+          {canEdit && <>
+            <p>Add a chart, a number or a table from any lakehouse table.</p>
+            <button className="primary" onClick={() => go(`#/dashboards/${id}/tiles/new`)}>
+              <Plus size={15} weight="bold" aria-hidden />Add tile</button>
+          </>}
         </section>
       ) : (
         <div className="dash-grid">
           {dash.tiles.map((tile, i) => (
-            <TileCard key={tile.id} tile={tile} loaded={tiles[tile.id]} first={i === 0}
+            <TileCard key={tile.id} tile={tile} loaded={tiles[tile.id]} first={i === 0} canEdit={canEdit}
                       last={i === dash.tiles.length - 1}
                       onEdit={() => go(`#/dashboards/${id}/tiles/${tile.id}`)}
                       onMove={(step) => move(i, step)}
@@ -246,7 +254,7 @@ export function DashboardPage({ id }: { id: number }) {
         </div>
       )}
 
-      <section className="card danger-zone row between">
+      {canEdit && <section className="card danger-zone row between">
         <div>
           <h3>Delete dashboard</h3>
           <p className="muted small">Removes the dashboard and its tiles. The tables they read stay.</p>
@@ -260,7 +268,7 @@ export function DashboardPage({ id }: { id: number }) {
             })}>Delete permanently</button>
           </div>
         ) : <button className="danger" onClick={() => setConfirmDelete(true)}>Delete…</button>}
-      </section>
+      </section>}
     </div>
   );
 }

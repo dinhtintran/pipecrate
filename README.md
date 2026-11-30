@@ -15,7 +15,8 @@ install gives a business one place to bring its data together, query it and act 
   schedule, or after a connection loads.
 - **Dashboards:** charts, numbers and tables from lakehouse tables on one page, updated when
   new data arrives.
-- **Next:** more users and roles, and more sources. See the roadmap in
+- **Users:** grant Admin, Editor or Viewer access. Viewers can read dashboards.
+- **Next:** more sources. See the roadmap in
   [docs/architecture.md](docs/architecture.md).
 
 People who do not write code use forms. People who know SQL or Python use the SQL editor
@@ -23,7 +24,7 @@ and notebooks on the same data.
 
 > **Status: early (v0.1).** Sources (PostgreSQL, MySQL), the lakehouse (and PostgreSQL)
 > as destinations, connections, schedules, run history, notifications, the SQL editor,
-> notebooks, transformations and dashboards work.
+> notebooks, transformations, dashboards and user roles work.
 
 ## Install
 

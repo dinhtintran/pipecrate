@@ -134,3 +134,47 @@ def test_load_into_the_lakehouse_and_query_with_trino(stack):
     saved = client.post("/api/queries", json={"name": "Customers", "schema": "raw",
                                               "sql": "SELECT * FROM shop_customers"})
     assert saved.status_code == 201
+
+
+def test_csv_upload_replaces_lakehouse_snapshot(stack):
+    with httpx.Client(base_url=stack.url, headers=HEADERS, timeout=60) as client:
+        assert client.post("/api/auth/login", json={
+            "username": "admin",
+            "password": stack.env["PIPECRATE_ADMIN_PASSWORD"],
+        }).status_code == 200
+        [lake] = [d for d in client.get("/api/destinations").json() if d["type"] == "lakehouse"]
+        body = {"name": "Warehouse CSV", "type": "csv", "config": {"delimiter": "Semicolon"},
+                "secret": {"file": "Code;Tên hàng\n001;Cà phê\n002;Trà\n",
+                           "fileName": "warehouse.csv"}}
+        created = client.post("/api/sources", json=body)
+        assert created.status_code == 201, created.text
+        assert created.json()["test"]["ok"]
+        source_id = created.json()["id"]
+        discovered = client.get(f"/api/connections/sources/{source_id}/discover").json()
+        [table] = discovered["tables"]
+        assert table["supportedModes"] == ["full"]
+        connection = client.post("/api/connections", json={
+            "name": "CSV to lakehouse", "sourceId": source_id, "destinationId": lake["id"],
+            "config": {"schema": discovered["schema"], "tablePrefix": "warehouse_",
+                       "tables": [{"name": table["name"], "mode": "full"}]},
+        })
+        assert connection.status_code == 201, connection.text
+        connection_id = connection.json()["id"]
+        run = run_once(client, connection_id)
+        assert run["status"] == "succeeded" and run["tables"] == {"warehouse_data": 2}, run
+        query = "SELECT code, ten_hang FROM lakehouse.raw.warehouse_data ORDER BY code"
+        assert trino(stack, query) == "001,Cà phê\n002,Trà"
+
+        body["secret"]["file"] = "Code;Tên hàng\n003;Bánh\n"
+        updated = client.put(f"/api/sources/{source_id}", json=body)
+        assert updated.status_code == 200 and updated.json()["test"]["ok"], updated.text
+        run = run_once(client, connection_id)
+        assert run["status"] == "succeeded" and run["tables"] == {"warehouse_data": 1}, run
+        assert trino(stack, query) == "003,Bánh"
+
+        body["secret"]["file"] = "Code;Tên hàng\n"
+        updated = client.put(f"/api/sources/{source_id}", json=body)
+        assert updated.status_code == 200 and updated.json()["test"]["ok"], updated.text
+        run = run_once(client, connection_id)
+        assert run["status"] == "succeeded" and run["tables"] == {"warehouse_data": 0}, run
+        assert trino(stack, "SELECT count(*) FROM lakehouse.raw.warehouse_data") == "0"

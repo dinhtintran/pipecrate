@@ -1,7 +1,22 @@
+export type Role = "viewer" | "editor" | "admin";
+
+export const ROLE_LABEL: Record<Role, string> = { viewer: "Viewer", editor: "Editor", admin: "Admin" };
+
 export interface User {
   username: string;
-  isAdmin: boolean;
+  role: Role;
+  mustChangePassword: boolean;
   passwordChangedAt: string;
+}
+
+export interface ManagedUser extends User {
+  id: number;
+  createdAt: string;
+}
+
+interface TemporaryCredential {
+  user: ManagedUser;
+  temporaryPassword: string;
 }
 
 export interface Health {
@@ -13,13 +28,15 @@ export interface Health {
 export interface FormField {
   name: string;
   label: string;
-  kind: "text" | "number" | "password" | "select";
+  kind: "text" | "number" | "password" | "select" | "file";
   required: boolean;
   default: string | number | null;
   help: string;
   placeholder: string;
   options: string[];
   secret: boolean;
+  accept?: string;
+  max_bytes?: number | null;
 }
 
 export interface ConnectorType {
@@ -84,8 +101,22 @@ export interface DiscoveredTable {
   primaryKey: string[];
   suggestedCursor: string | null;
   suggestedMode: SyncMode;
+  supportedModes?: SyncMode[];
 }
 export interface Discovery { schemas: string[]; schema: string; tables: DiscoveredTable[] }
+
+export interface ConnectorOption {
+  id: number;
+  name: string;
+  type: string;
+  typeTitle: string;
+  schema: string | null;
+}
+
+interface ConnectionOptions {
+  sources: ConnectorOption[];
+  destinations: ConnectorOption[];
+}
 
 export type SyncMode = "full" | "append" | "merge";
 export interface TableSync { name: string; mode: SyncMode; cursor: string | null }
@@ -184,7 +215,7 @@ export interface DashboardSummary {
   updatedAt: string;
 }
 export interface DashboardInfo extends DashboardSummary { tiles: Tile[] }
-export interface TileData extends SqlResult { sql: string; cachedAt?: string }
+export interface TileData extends SqlResult { sql?: string; cachedAt?: string }
 
 export type TransformMode = "overwrite" | "append" | "merge";
 
@@ -302,6 +333,8 @@ export class ApiError extends Error {
   }
 }
 
+export const SESSION_EXPIRED = "pipecrate:session-expired";
+
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const response = await fetch(path, {
     method,
@@ -315,6 +348,9 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   if (response.status === 204) return undefined as T;
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
+    if (response.status === 401 && path !== "/api/auth/login") {
+      window.dispatchEvent(new Event(SESSION_EXPIRED));
+    }
     const detail = data.detail;
     if (detail && typeof detail === "object" && !Array.isArray(detail)) {
       throw new ApiError(response.status, detail.message ?? "Request failed.", detail.fields ?? {},
@@ -337,11 +373,21 @@ export const api = {
   changePassword: (current: string, next: string) =>
     request<User>("POST", "/api/auth/password", { current, new: next }),
 
+  users: () => request<ManagedUser[]>("GET", "/api/users"),
+  addUser: (username: string, role: Role) =>
+    request<TemporaryCredential>("POST", "/api/users", { username, role }),
+  changeRole: (id: number, role: Role) =>
+    request<ManagedUser>("PUT", `/api/users/${id}`, { role }),
+  resetUserPassword: (id: number) =>
+    request<TemporaryCredential>("POST", `/api/users/${id}/reset-password`),
+  deleteUser: (id: number) => request<void>("DELETE", `/api/users/${id}`),
+
   connectors: connectorApi,
   discover: (sourceId: number, schema?: string) =>
-    request<Discovery>("GET", `/api/sources/${sourceId}/discover`
+    request<Discovery>("GET", `/api/connections/sources/${sourceId}/discover`
       + (schema ? `?schema=${encodeURIComponent(schema)}` : "")),
 
+  connectionOptions: () => request<ConnectionOptions>("GET", "/api/connections/options"),
   connections: () => request<ConnectionInfo[]>("GET", "/api/connections"),
   connection: (id: number) => request<ConnectionInfo>("GET", `/api/connections/${id}`),
   createConnection: (body: ConnectionInput) =>

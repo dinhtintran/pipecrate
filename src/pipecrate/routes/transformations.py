@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, select
 
 from pipecrate.db import Connection, Destination, Run, Transformation, utcnow
-from pipecrate.deps import AppSettings, CurrentUser, Db, current_user
+from pipecrate.deps import AppSettings, CurrentUser, Db, require
 from pipecrate.routes.connections import check_schedule
 from pipecrate.routes.runs import ACTIVE, run_view
 from pipecrate.routes.sql import MAX_SQL
@@ -20,7 +20,7 @@ from pipecrate.schedule import describe
 from pipecrate.scheduler import planned
 from pipecrate.transform import IDENTIFIER
 
-router = APIRouter(prefix="/api", dependencies=[Depends(current_user)])
+router = APIRouter(prefix="/api", dependencies=[Depends(require("editor"))])
 COLUMN = r"^[a-z_][a-z0-9_]{0,127}$"  # key columns (Trino lower-cases names)
 MAX_KEYS = 10
 RESERVED_SCHEMAS = {"information_schema"}

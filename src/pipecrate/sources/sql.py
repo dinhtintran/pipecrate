@@ -6,6 +6,7 @@ so whatever passes the test is exactly what a run will use.
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -56,6 +57,7 @@ class SqlSource:
     default_port: int
     ssl_modes: tuple[str, ...]
     system_schemas: tuple[str, ...] = ()
+    sync_modes = ("full", "append", "merge")
 
     @property
     def fields(self) -> tuple[FormField, ...]:
@@ -106,6 +108,17 @@ class SqlSource:
     def engine(self, config: dict, secret: dict | None) -> Engine:
         return create_engine(self.url(config, secret), poolclass=NullPool,
                              connect_args=self.connect_args(config))
+
+    @contextmanager
+    def extract(self, config: dict, secret: dict | None, schema: str, tables: list[dict]):
+        from dlt.sources.sql_database import sql_database
+
+        engine = self.engine(config, secret)
+        try:
+            yield sql_database(credentials=engine, schema=schema,
+                               table_names=[table["name"] for table in tables])
+        finally:
+            engine.dispose()
 
     def test(self, config: dict, secret: dict | None, settings: Settings) -> TestResult:
         password = (secret or {}).get("password", "")

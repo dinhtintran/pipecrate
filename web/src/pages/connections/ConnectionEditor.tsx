@@ -1,6 +1,6 @@
 import { type FormEvent, useEffect, useMemo, useState } from "react";
 import {
-  api, ApiError, type Connector, connectorApi, type DiscoveredTable, type Discovery, message,
+  api, ApiError, type ConnectorOption, type DiscoveredTable, type Discovery, message,
   type Schedule, type SyncMode, type TableSync,
 } from "../../api";
 import { go, TypeMark } from "../../components";
@@ -22,9 +22,11 @@ function defaults(t: DiscoveredTable): Pick {
   return { selected: false, mode: t.suggestedMode, cursor: t.suggestedCursor };
 }
 
-export function ConnectionEditor({ id }: { id?: number }) {
-  const [sources, setSources] = useState<Connector[] | null>(null);
-  const [destinations, setDestinations] = useState<Connector[] | null>(null);
+export function ConnectionEditor({ id, canManageConnectors }: {
+  id?: number; canManageConnectors: boolean;
+}) {
+  const [sources, setSources] = useState<ConnectorOption[] | null>(null);
+  const [destinations, setDestinations] = useState<ConnectorOption[] | null>(null);
   const [name, setName] = useState("");
   const [sourceId, setSourceId] = useState<number | null>(null);
   const [destinationId, setDestinationId] = useState<number | null>(null);
@@ -42,9 +44,8 @@ export function ConnectionEditor({ id }: { id?: number }) {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
   useEffect(() => {
-    Promise.all([connectorApi("sources").list(), connectorApi("destinations").list(),
-                 id ? api.connection(id) : Promise.resolve(null)])
-      .then(([s, d, c]) => {
+    Promise.all([api.connectionOptions(), id ? api.connection(id) : Promise.resolve(null)])
+      .then(([{ sources: s, destinations: d }, c]) => {
         setSources(s);
         setDestinations(d);
         if (c) {
@@ -67,10 +68,14 @@ export function ConnectionEditor({ id }: { id?: number }) {
   // Discover tables whenever the source or schema changes.
   useEffect(() => {
     if (!sourceId) return;
+    let current = true;
+    setDiscovery(null);
+    setPicks({});
     setLoadingTables(true);
     setError("");
     api.discover(sourceId, schema)
       .then((found) => {
+        if (!current) return;
         setDiscovery(found);
         const next: Record<string, Pick> = {};
         for (const t of found.tables) next[t.name] = defaults(t);
@@ -78,10 +83,10 @@ export function ConnectionEditor({ id }: { id?: number }) {
           if (next[t.name]) next[t.name] = { selected: true, mode: t.mode, cursor: t.cursor };
         }
         setPicks(next);
-        if (schema === undefined) setSchema(found.schema);
       })
-      .catch((e) => { setDiscovery(null); setError(message(e)); })
-      .finally(() => setLoadingTables(false));
+      .catch((e) => { if (current) setError(message(e)); })
+      .finally(() => { if (current) setLoadingTables(false); });
+    return () => { current = false; };
   }, [sourceId, schema]);
 
   const source = sources?.find((s) => s.id === sourceId);
@@ -134,12 +139,14 @@ export function ConnectionEditor({ id }: { id?: number }) {
         <h1>New connection</h1>
         <section className="card empty-state">
           <p>A connection needs a source and a destination first.</p>
-          <div className="row wrap">
-            {!sources.length && <button className="primary" onClick={() => go("#/sources/new")}>
-              Add a source</button>}
-            {!destinations.length && <button onClick={() => go("#/destinations/new")}>
-              Add a destination</button>}
-          </div>
+          {canManageConnectors ? (
+            <div className="row wrap">
+              {!sources.length && <button className="primary" onClick={() => go("#/sources/new")}>
+                Add a source</button>}
+              {!destinations.length && <button onClick={() => go("#/destinations/new")}>
+                Add a destination</button>}
+            </div>
+          ) : <p>Ask an admin to set up the missing connector.</p>}
         </section>
       </div>
     );
@@ -196,7 +203,7 @@ export function ConnectionEditor({ id }: { id?: number }) {
               <input value={prefix} maxLength={32} placeholder="shop_"
                      onChange={(e) => { setPrefix(e.target.value); setPrefixTouched(true); }} />
               <span className="muted small">
-                {destination ? <>Tables land in schema <code>{String(destination.config.schema)}</code> as{" "}
+                {destination ? <>Tables land in schema <code>{destination.schema}</code> as{" "}
                   <code>{prefix}orders</code>.</> : "Keeps tables from different sources apart."}
               </span>
               {fieldErrors.tablePrefix && <span className="field-error">{fieldErrors.tablePrefix}</span>}
@@ -250,10 +257,11 @@ export function ConnectionEditor({ id }: { id?: number }) {
                           </span>
                         </td>
                         <td>
-                          <select value={p.mode} disabled={!p.selected} aria-label={`Mode for ${t.name}`}
+                          <select value={p.mode} disabled={!p.selected || t.supportedModes?.length === 1}
+                                  aria-label={`Mode for ${t.name}`}
                                   onChange={(e) => update(t.name, { mode: e.target.value as SyncMode,
                                     cursor: p.cursor ?? t.suggestedCursor })}>
-                            {MODES.map((m) => (
+                            {MODES.filter((m) => !t.supportedModes || t.supportedModes.includes(m.id)).map((m) => (
                               <option key={m.id} value={m.id} disabled={m.id === "merge" && !t.primaryKey.length}>
                                 {m.label}{m.id === "merge" && !t.primaryKey.length ? " (needs a key)" : ""}
                               </option>

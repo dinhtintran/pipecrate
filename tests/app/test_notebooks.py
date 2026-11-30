@@ -8,6 +8,7 @@ import time
 import pytest
 
 from pipecrate import sql
+from pipecrate.db import User
 from pipecrate.kernels import TABLE_MIME, GatewayError, KernelGone, Kernels, Output
 from pipecrate.settings import Settings
 
@@ -144,6 +145,10 @@ def test_kernel_sessions():
     assert again["session"] == "restarted" and gateway.started[-1] == "k3"
     assert kernels.status(1, 10) == {"available": True, "state": "idle"}
     assert kernels.interrupt(1, 10) is False  # nothing is running
+    token = kernels._sessions[(1, 10)].token
+    kernels.revoke_user(10)
+    assert kernels.by_token(token) is None
+    assert kernels.status(1, 11)["state"] == "idle"
     kernels.stop(1)
     assert set(gateway.stopped) == {"k2", "k3"}
     assert kernels.status(1, 10)["state"] == "off"
@@ -265,7 +270,8 @@ def test_kernel_sql(client, monkeypatch):
     client, _ = client
     nb = client.post("/api/notebooks", json={}).json()
     client.post(f"/api/notebooks/{nb['id']}/run", json={"type": "python", "source": "1"})
-    token = next(iter(client.app.state.kernels._sessions.values())).token
+    kernel = next(iter(client.app.state.kernels._sessions.values()))
+    token = kernel.token
     seen = {}
 
     def run_query(lake, statement, schema=None, limit=sql.MAX_ROWS, connect=None,
@@ -290,3 +296,6 @@ def test_kernel_sql(client, monkeypatch):
     assert bad.status_code == 400 and bad.json()["detail"]["line"] == 2
     # The token does not open the rest of the API.
     assert client.get("/api/notebooks", headers=good).status_code == 401
+    with client.app.state.db.session() as session:
+        session.get(User, kernel.user_id).role = "viewer"
+    assert client.post("/api/kernel/sql", json={"sql": "SELECT 1"}, headers=good).status_code == 403

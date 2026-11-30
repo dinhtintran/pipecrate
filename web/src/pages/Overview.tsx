@@ -3,15 +3,15 @@ import {
 } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
 import {
-  api, type ConnectionInfo, type Connector, connectorApi, type Health, message, type RunInfo,
+  api, type ConnectionInfo, type ConnectorOption, type Health, message, type RunInfo,
   type TransformationInfo,
 } from "../api";
 import { at, go } from "../components";
 import { RunsTable } from "./runs/RunPages";
 
 interface Data {
-  sources: Connector[];
-  destinations: Connector[];
+  sources: ConnectorOption[];
+  destinations: ConnectorOption[];
   connections: ConnectionInfo[];
   transformations: TransformationInfo[];
   runs: RunInfo[];
@@ -37,16 +37,16 @@ function Kpi({ label, value, note, alert, text, title }: {
   );
 }
 
-export function Overview() {
+export function Overview({ canManageConnectors }: { canManageConnectors: boolean }) {
   const [health, setHealth] = useState<Health | null>(null);
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
     api.health().then(setHealth).catch((e) => setError(message(e)));
-    Promise.all([connectorApi("sources").list(), connectorApi("destinations").list(),
-                 api.connections(), api.transformations(), api.runs(undefined, 200)])
-      .then(([sources, destinations, connections, transformations, runs]) =>
+    Promise.all([api.connectionOptions(), api.connections(), api.transformations(),
+                 api.runs(undefined, 200)])
+      .then(([{ sources, destinations }, connections, transformations, runs]) =>
         setData({ sources, destinations, connections, transformations, runs }))
       .catch((e) => setError(message(e)));
   }, []);
@@ -76,9 +76,11 @@ export function Overview() {
     { label: "Connections", href: "#/connections", icon: FlowArrow, n: data?.connections.length },
     { label: "Transformations", href: "#/transformations", icon: Function,
       n: data?.transformations.length },
-    { label: "Sources", href: "#/sources", icon: Database, n: data?.sources.length },
-    { label: "Destinations", href: "#/destinations", icon: TrayArrowDown,
-      n: data?.destinations.length },
+    ...(canManageConnectors ? [
+      { label: "Sources", href: "#/sources", icon: Database, n: data?.sources.length },
+      { label: "Destinations", href: "#/destinations", icon: TrayArrowDown,
+        n: data?.destinations.length },
+    ] : []),
   ];
 
   return (
@@ -92,7 +94,7 @@ export function Overview() {
       </header>
       {error && <div className="banner error" role="alert">{error}</div>}
 
-      {data && !setupDone && (
+      {canManageConnectors && data && !setupDone && (
         <section className="card">
           <h3>Set up your platform</h3>
           <p className="muted small">Four steps to the first tables in your lakehouse.</p>
