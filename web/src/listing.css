@@ -85,3 +85,10 @@ th[aria-sort="ascending"] button.sort svg, th[aria-sort="descending"] button.sor
   box-shadow: inset 0 0 0 1px var(--border); }
 .file-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; font-weight: 400; }
 .file-text strong { font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-paste { display: flex; flex-direction: column; gap: 6px; }
+button.link.file-alt, .file-paste button.link { align-self: flex-start; margin-top: 6px;
+  color: var(--accent); }
+.schema-prompt { border-bottom: 1px solid var(--border); }
+.schema-prompt input { flex: 1; }
+.sheet-table input.cell-input { width: 76px; height: 30px; }
+.sheet-table select { min-width: 140px; }

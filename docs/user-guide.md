@@ -71,8 +71,9 @@ spreadsheet. Admins manage sources and Editors can use them in connections.
 
 - **Available** sources include PostgreSQL 12+, MySQL 5.7+ / MariaDB 10.3+, SQL Server
   2016+ / Azure SQL, MongoDB 4.4+ / Atlas, REST API, CSV Upload and Excel Upload.
-- **Preview:** Google Sheets (off unless enabled).
-- **Coming soon** includes GA4, Shopify, HubSpot, Facebook Ads, Haravan and KiotViet. To become available, a source
+- **Preview:** Google Sheets and Google Analytics 4 (off unless enabled).
+- **Coming soon** includes Google Drive, Shopify, HubSpot, Facebook Ads, Haravan and
+  KiotViet. To become available, a source
   must pass a real sync using customer-owned credentials and require no provider approval
   for production API access. See [the source roadmap](decisions.md#d-019-only-sources-that-need-no-provider-approval-accepted-2026-11-25).
 - **Saving runs a test.** For a database it counts visible tables or collections. For a
@@ -114,40 +115,69 @@ For an HTTP API that returns JSON:
 Every run reads all pages. Append and Upsert keep only records whose cursor is newer than
 the last run, and Upsert needs an `id` field. Objects and arrays are kept as JSON text.
 
-### Excel Upload
+### Google Analytics 4 (preview)
 
-Like CSV Upload, for an `.xlsx` workbook up to 5 MiB: choose the sheet (the first one when
-left empty). Whole numbers lose their `.0`, dates are written as `2026-11-30` (with the
-time when there is one), and empty trailing columns are ignored. Older `.xls` files must
-be saved as `.xlsx` first.
+Turned on with Google Sheets (`PIPECRATE_GOOGLE_SHEETS_ENABLED=true`).
+1. In Google Cloud, enable the **Google Analytics Data API** and create a service account
+   with a JSON key (it can be the one used for Sheets).
+2. In GA4, open **Admin, Property access management** and add the service account's email
+   as a **Viewer**.
+3. In **Sources**, add **Google Analytics 4**: choose or paste the key, and optionally the
+   first day to load (the last 365 days when empty).
+4. In **Connections**, enter the **property ID** (GA4: Admin, Property details), press
+   **Load reports**, and pick reports: daily overview, traffic sources, pages, events,
+   devices and locations. Keep **Upsert** with the `date` cursor.
 
-### CSV Upload
+Each run reads new days and also the last two days again, because GA4 keeps updating them;
+Upsert replaces those rows, so numbers end up the same as in GA4.
 
-1. In **Sources**, add **CSV Upload**, select a UTF-8 file and choose its delimiter.
-2. Use a header row with unique names. PipeCrate converts headers to SQL column names
-   and loads cell values as text, preserving IDs such as `001`. The limits are 5 MiB,
-   100,000 data rows, and 256 columns.
-3. In **Connections**, select this source, a destination and the **data** table. Run the
-   connection. Each run replaces the destination table with the saved file's contents.
-4. To refresh the data, edit the source, select the new file, and run the same connection.
-   PipeCrate keeps the saved file encrypted and uses it on scheduled runs as well.
+### Spreadsheets: Google Sheets, Excel and CSV
 
-### Google Sheets preview
+These sources are read whole on each run. Each tab (or Excel sheet; a CSV file has one
+table, `data`) becomes a table. When you create the connection, each tab has:
+- **How to sync:** **Replace** rebuilds the table on each run. **Update by key** adds new
+  rows and replaces rows whose key already exists; choose the **key column** (such as an
+  order number). Each key must appear once in the tab.
+- **Start cell:** where the column names are. PipeCrate suggests the first row with text;
+  use, for example, `A3` when two title rows come first, or `B2` to skip a column.
+- **Values:** **Text as is** keeps every value as text. **Detect** turns columns whose
+  values are all numbers into numbers and all dates into dates, reading dates such as
+  `02/11/2026` day first (31/12) or month first (12/31); ISO dates such as `2026-11-02`
+  are always understood. Codes such as `001` stay text so their zeros are kept.
 
-The preview is disabled by default. To verify it on your installation, set
-`PIPECRATE_GOOGLE_SHEETS_ENABLED=true` in `deploy/.env`, then recreate the
-`pipecrate` service. For a standalone runtime, set `RUNTIME_GOOGLE_SHEETS_ENABLED=true`.
+Column names come from the header row, made SQL-safe (`Mã đơn` becomes `ma_don`); they
+must be unique. Limits: 256 columns, 100,000 data rows.
 
-1. Enable the Google Sheets API in your Google Cloud project. Use a service account
-   and a JSON key allowed by your organization.
-2. Share the spreadsheet with the service account's email as **Viewer**.
-3. In **Sources**, add **Google Sheets**, enter the spreadsheet URL and exact tab name,
-   and select the service account key file. Test and save.
-4. Create a connection for the **data** table. Each run reads the tab again and replaces
-   the destination table. Cells are loaded as formatted text. Keep unique headers in the
-   first row, with at most 256 columns, 100,000 data rows, and 5 MiB per API response.
+#### Google Sheets (preview)
 
-See [Google's service account setup](https://developers.google.com/workspace/guides/create-credentials).
+The preview is off by default: set `PIPECRATE_GOOGLE_SHEETS_ENABLED=true` in `deploy/.env`
+and run `./deploy/install.sh` again.
+1. In Google Cloud, enable the **Google Sheets API** and create a service account with a
+   JSON key (IAM, Service accounts, Keys, Add key, JSON).
+2. In **Sources**, add **Google Sheets** and choose the key file or paste its JSON. Saving
+   signs in and shows the service account's email. One source serves every spreadsheet
+   shared with that email.
+3. Share each spreadsheet with that email as **Viewer**.
+4. In **Connections**, choose the source, paste the spreadsheet's link and press **Load
+   tabs**, then pick tabs and their options as above.
+
+Numbers are read as numbers (not as displayed, so `1.234.567 ₫` is `1234567`), and dates
+as they are displayed. Each API response may be up to 5 MiB. See
+[Google's service account setup](https://developers.google.com/workspace/guides/create-credentials).
+
+#### Excel Upload
+
+An `.xlsx` workbook up to 5 MiB; every sheet is a table. Whole numbers lose their `.0`,
+dates are written as `2026-11-30` (with the time when there is one), and empty trailing
+columns are ignored. Save older `.xls` files as `.xlsx` first.
+
+#### CSV Upload
+
+A UTF-8 file up to 5 MiB with a comma, semicolon or tab delimiter. Every row must have as
+many cells as the header (a different count usually means broken quoting).
+
+To refresh an uploaded file, edit the source, choose the new file, and run the same
+connection. PipeCrate keeps the saved file encrypted and uses it on scheduled runs too.
 
 ## Connections
 

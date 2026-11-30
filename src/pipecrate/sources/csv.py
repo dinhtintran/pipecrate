@@ -4,18 +4,20 @@ from __future__ import annotations
 
 import csv
 import io
+import itertools
 import re
 
 from pipecrate.connectors import ConfigError, Field
 from pipecrate.settings import Settings
 from pipecrate.sources import SourceReadError
-from pipecrate.sources.snapshot import Snapshot, SnapshotSource, read_snapshot
+from pipecrate.sources.snapshot import SnapshotSource
 
 MAX_FILE_BYTES = 5 * 1024 * 1024
 DELIMITERS = {"Comma": ",", "Semicolon": ";", "Tab": "\t"}
 
 
 class CsvSource(SnapshotSource):
+    strict_rows = True  # a CSV row with a wrong cell count usually means broken quoting
     id = "csv"
     title = "CSV Upload"
     description = "Upload a UTF-8 CSV with a header row. Sync it as a table."
@@ -56,7 +58,8 @@ class CsvSource(SnapshotSource):
     def secrets(self, config: dict, secret: dict | None, settings: Settings) -> list[str]:
         return []  # Reader errors contain positions and counts, never cell values.
 
-    def read(self, config: dict, secret: dict | None) -> Snapshot:
+    def values(self, config: dict, secret: dict | None, schema: str, title: str,
+               limit: int | None) -> list[list[str]]:
         raw = (secret or {}).get("file", "")
         try:
             if len(raw) > MAX_FILE_BYTES or len(raw.encode("utf-8")) > MAX_FILE_BYTES:
@@ -68,7 +71,7 @@ class CsvSource(SnapshotSource):
         stream = io.StringIO(raw.removeprefix("\ufeff"), newline="")
         reader = csv.reader(stream, delimiter=DELIMITERS[config["delimiter"]], strict=True)
         try:
-            return read_snapshot(reader)
+            return list(itertools.islice(reader, limit)) if limit else list(reader)
         except csv.Error:
             raise SourceReadError(f"Invalid CSV near line {reader.line_num}. "
                                   "Check quoting and field sizes.") from None

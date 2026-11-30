@@ -30,6 +30,7 @@ class Field:
     # Show the field only while another field (`depends`) has one of these values.
     depends: str = ""
     when: tuple[str, ...] = ()
+    paste: bool = False  # file fields: may also be pasted as text
 
 
 @dataclass(frozen=True)

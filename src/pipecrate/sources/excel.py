@@ -1,6 +1,6 @@
 """One Excel workbook (.xlsx) kept with the source, encrypted in the metadata database.
 
-Like CSV Upload (D-028): a snapshot read whole each run, Replace only, every value as text.
+A spreadsheet-like source (snapshot.py): each sheet is a table, read whole each run.
 The browser sends the file as base64. Workbooks are zip archives, so the sizes inside are
 checked before opening one, and reading stops at the snapshot row limit.
 """
@@ -17,7 +17,7 @@ import zipfile
 from pipecrate.connectors import ConfigError, Field
 from pipecrate.settings import Settings
 from pipecrate.sources import SourceReadError
-from pipecrate.sources.snapshot import Snapshot, SnapshotSource, read_snapshot
+from pipecrate.sources.snapshot import SnapshotSource, table_names
 
 MAX_FILE_BYTES = 5 * 1024 * 1024
 MAX_UNPACKED_BYTES = 100 * 1024 * 1024  # all parts of the workbook, uncompressed
@@ -65,7 +65,7 @@ def _workbook(raw: str):
 class ExcelSource(SnapshotSource):
     id = "excel"
     title = "Excel Upload"
-    description = "Upload an .xlsx workbook. One sheet becomes a table."
+    description = "Upload an .xlsx workbook. Each sheet becomes a table."
     name_placeholder = "Stock workbook"
     schema = "file"
     fields = (
@@ -73,15 +73,10 @@ class ExcelSource(SnapshotSource):
               accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
               max_bytes=MAX_FILE_BYTES,
               help="An .xlsx file up to 5 MiB. The first row contains the column names."),
-        Field("sheet", "Sheet", placeholder="Sheet1",
-              help="Leave empty to read the first sheet."),
     )
 
     def parse(self, config: dict, secret: dict | None, stored_secret: dict | None,
               settings: Settings) -> tuple[dict, dict]:
-        sheet = config.get("sheet") or ""
-        if not isinstance(sheet, str) or len(sheet) > 100:
-            raise ConfigError({"sheet": "Enter a sheet name (up to 100 characters)."})
         supplied = secret or {}
         content = supplied if "file" in supplied else stored_secret or {}
         raw, name = content.get("file"), content.get("fileName")
@@ -89,34 +84,35 @@ class ExcelSource(SnapshotSource):
             raise ConfigError({"file": "Choose an Excel file."})
         if not isinstance(name, str) or not re.fullmatch(r"[^/\\\x00-\x1f\x7f]{1,255}", name):
             raise ConfigError({"file": "Use a file name between 1 and 255 characters."})
-        parsed = {"sheet": sheet.strip(), "fileName": name}
-        stored = {"file": raw, "fileName": name}
+        parsed, stored = {"fileName": name}, {"file": raw, "fileName": name}
         try:  # refuse a bad replacement before the saved file changes
             self.read(parsed, stored)
         except SourceReadError as exc:
-            field = "sheet" if str(exc).startswith(NO_SHEET) else "file"
-            raise ConfigError({field: str(exc)}) from None
+            raise ConfigError({"file": str(exc)}) from None
         return parsed, stored
 
     def target(self, config: dict) -> str:
-        return config["fileName"] + (f" · {config['sheet']}" if config.get("sheet") else "")
+        return config["fileName"]
 
     def secrets(self, config: dict, secret: dict | None, settings: Settings) -> list[str]:
         return []  # errors name rows and sheets, never cell values
 
-    def read(self, config: dict, secret: dict | None) -> Snapshot:
+    def tabs(self, config: dict, secret: dict | None, schema: str) -> list[tuple[str, str]]:
         book = _workbook((secret or {}).get("file", ""))
         try:
-            name = config.get("sheet") or ""
-            if name and name not in book.sheetnames:
-                raise SourceReadError(f"{NO_SHEET} {name!r}. Sheets: "
-                                      f"{', '.join(book.sheetnames[:20])}.")
-            sheet = book[name] if name else book.worksheets[0]
-            rows = ([cell_text(v) for v in row] for row in sheet.iter_rows(values_only=True))
-            # Trailing empty cells are common in Excel; drop them, then treat empty rows as
-            # missing.
-            trimmed = (_trim(row) for row in rows)
-            return read_snapshot(trimmed, allow_short_rows=True)
+            return table_names(list(book.sheetnames))
+        finally:
+            book.close()
+
+    def values(self, config: dict, secret: dict | None, schema: str, title: str,
+               limit: int | None) -> list[list[str]]:
+        book = _workbook((secret or {}).get("file", ""))
+        try:
+            if title not in book.sheetnames:
+                raise SourceReadError(f"{NO_SHEET} {title!r} in the workbook any more.")
+            rows = book[title].iter_rows(values_only=True, max_row=limit)
+            # Trailing empty cells are common in Excel; drop them.
+            return [_trim([cell_text(v) for v in row]) for row in rows]
         finally:
             book.close()
 

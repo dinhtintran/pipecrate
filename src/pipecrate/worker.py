@@ -172,7 +172,7 @@ def _load(plan: dict, src_type, dst_type, settings: Settings) -> dict[str, int]:
     name = pipeline_name(plan["connection"])
     with src_type.extract(src_config, src_secret, config["schema"], tables) as source:
         for table in tables:
-            hints = _hints(table, prefix, lake is not None)
+            hints = _hints(table, prefix, lake is not None, getattr(src_type, "cursor_lag", None))
             source.resources[table["name"]].apply_hints(**hints)
             log.info("  %s -> %s (%s%s)", table["name"], prefix + table["name"], table["mode"],
                      f", cursor {table['cursor']}" if table.get("cursor") else "")
@@ -202,7 +202,7 @@ def _load(plan: dict, src_type, dst_type, settings: Settings) -> dict[str, int]:
     return loaded
 
 
-def _hints(table: dict, prefix: str, lakehouse: bool) -> dict:
+def _hints(table: dict, prefix: str, lakehouse: bool, lag: float | None = None) -> dict:
     import dlt
 
     target = f"{prefix}{table['name']}"
@@ -215,8 +215,11 @@ def _hints(table: dict, prefix: str, lakehouse: bool) -> dict:
         hints = {"table_name": staging_table(target), "write_disposition": "append"}
     else:
         hints = {"table_name": target, "write_disposition": table["mode"]}  # append | merge
-    if table["mode"] != "full":
-        hints["incremental"] = dlt.sources.incremental(table["cursor"])
+    if table["mode"] != "full" and table.get("cursor"):
+        # Spreadsheet-like sources merge by key without a cursor: they are read whole.
+        # `lag` (in days for date cursors): sources whose recent data keeps changing, such
+        # as GA4, read those days again and Upsert replaces them.
+        hints["incremental"] = dlt.sources.incremental(table["cursor"], lag=lag)
     if lakehouse:
         hints["table_format"] = "iceberg"
     return hints
@@ -240,9 +243,9 @@ def _merge_into_lakehouse(lake, schema, dataset: str, tables: list[dict], prefix
         if not keys:
             raise RuntimeError(f"table {table['name']}: Upsert needs a primary key in the "
                                "source; choose Append or Replace instead")
-        merged = merge_staged(trino, dataset, Merge(target, keys,
-                                                     naming.normalize_identifier(
-                                                         table["cursor"])), full_reload)
+        cursor = naming.normalize_identifier(table["cursor"]) if table.get("cursor") else None
+        # Without a cursor (merge by key) every key must appear once in the source.
+        merged = merge_staged(trino, dataset, Merge(target, keys, cursor), full_reload)
         log.info("  merged %d row%s into %s", merged, "" if merged == 1 else "s", target)
         counts.pop(staging, None)
         counts[target] = merged

@@ -273,8 +273,8 @@ Verify credential renewal for sources with expiring tokens.
 | Priority | Sources |
 |---|---|
 | Available | PostgreSQL, MySQL/MariaDB, SQL Server, MongoDB, REST API (generic), CSV Upload and Excel Upload |
-| Preview | Google Sheets. Use a customer-owned service account with access to the selected spreadsheet. |
-| First batch | Files in a shared Google Drive folder and GA4 reports. Use a customer-owned service account and grant read access to the selected resources. |
+| Preview | Google Sheets and GA4 reports (D-028, D-030). Use a customer-owned service account with access to the selected spreadsheet or property. |
+| First batch | Files in a shared Google Drive folder. Use a customer-owned service account and grant read access to the selected folder. |
 | Next batch | Shopify products using client credentials for a merchant-owned app in the same organization as the store. HubSpot CRM using an account-level Service Key with read scopes. |
 | Later | Lark Base using an internal app, and Google Ad Manager for existing publisher networks. Kafka belongs to the streaming milestone. |
 | Vietnam backlog | Haravan and KiotViet remain Coming soon. Consider Nhanh.vn, Pancake and GetFly after the international batch. Check KiotViet Retail and F&B separately. |
@@ -615,27 +615,39 @@ anything.
 Google or Microsoft; Keycloak optional), and per-table data access through Trino file-based
 access control with each user's own identity. The matrix may change as customers use it.
 
-## D-028: CSV and Google Sheets as snapshot sources (Accepted, 2026-11-30)
+## D-028: Spreadsheet-like sources: Google Sheets, Excel and CSV (Accepted, 2026-11-30; revised the same day)
 
-**Snapshot sources** read a whole table each run, so they support Replace only. They share
-discovery and dlt extraction (`sources/snapshot.py`). Every column arrives as text. Names
-come from the header row: lower-cased, accents removed ("đ" becomes "d"), anything else
-turned into `_`, and repeated names refused. A load holds at most 100,000 data rows and
-256 columns.
+**Shared model** (`sources/snapshot.py`): a source lists its tabs and returns a tab's cells
+as text; each tab is a table, read whole on every run.
+- Per table, set in the connection: **Replace** or **Update by key** (merge on chosen key
+  columns, no cursor; each key must appear once), a **start cell** for the header
+  (discovery suggests the first row with text), and **values**: text as is, or numbers
+  and dates detected per column with dates read day first or month first. ISO dates are
+  always understood, and all-digit codes with leading zeros (`001`) stay text.
+- Header names are made SQL-safe ("Mã đơn" becomes `ma_don`); repeated names are refused.
+  A value in a column without a header is an error, not lost data. At most 100,000 rows
+  and 256 columns.
+- The connection stores `key` and `options` (`startCell`, `types`, `dates`) only for these
+  tables; database tables keep `{name, mode, cursor}`.
 
-**CSV Upload:**
-- One UTF-8 file up to 5 MiB, with comma, semicolon or tab.
-- The file is stored with the source, encrypted like a password.
-- A replacement is checked before the saved file is changed.
-- Errors name the line, never cell values.
+**Google Sheets:**
+- The source holds only the customer's service account key, pasted or as a file, so one
+  key serves every spreadsheet shared with it. Saving signs in and shows the email to
+  share spreadsheets with.
+- A connection names the spreadsheet by its URL (stored as the connection's schema,
+  normalised to the ID), and its tabs are listed. This mirrors how Elton and similar
+  tools set it up, and fits D-019 (no review by Google).
+- Values are read unformatted (numbers as numbers), and dates as displayed.
+- Safety: Google's token endpoint is always used (never the one in the key file);
+  read-only scope; timeouts; no redirects; 5 MiB per response; the private key is masked.
+- Still a preview behind `PIPECRATE_GOOGLE_SHEETS_ENABLED` until verified with a real
+  shared spreadsheet.
 
-**Google Sheets** reads one tab with the customer's own service account (read-only scope),
-shared on the spreadsheet as Viewer. This fits D-019: no review by Google is needed.
-- The key file's token endpoint is ignored, and Google's own is always used.
-- Responses are capped at 5 MiB, with timeouts and no redirects.
-- The private key is masked in logs.
-- It is a preview behind `PIPECRATE_GOOGLE_SHEETS_ENABLED` until it has been verified with
-  a real shared spreadsheet and service account.
+**CSV Upload and Excel:**
+- Each is one uploaded file, stored encrypted. A replacement is checked before the saved
+  file changes, and errors name rows, never cell values.
+- CSV is one table (`data`), UTF-8 up to 5 MiB, and its rows must match the header.
+- Excel: every sheet is a table.
 
 ## D-029: SQL Server, MongoDB, a generic REST API and Excel as sources (Accepted, 2026-11-30)
 
@@ -646,7 +658,7 @@ The first batch that can be verified end to end without a provider account.
 | SQL Server 2016+, Azure SQL | The SQL source base (D-018) with `mssql+pymssql`; encryption off/request/require; connections opened read-only; role schemas (`db_*`) hidden | pymssql LGPL-2.1 (FreeTDS bundled) |
 | MongoDB 4.4+, Atlas | A connection string kept like a password, one database. Collections are tables; columns from a 200-document sample; `_id` is the key. The cursor is pushed into the query (`$gte` the last value, dlt drops what it already has), so incremental runs read only changes. BSON values become plain ones (ObjectId as text, Decimal128 as decimal); nested values are JSON columns | pymongo Apache-2.0, dnspython ISC |
 | REST API | dlt's REST API source: base URL, auth (bearer, API key in a header or the query, basic), endpoints as `name: /path` lines, an optional records path; records and paging are detected. Every run reads all pages; Append and Upsert filter by the cursor on our side; Upsert uses `id` as the key. Nested values are JSON columns | dlt Apache-2.0 |
-| Excel Upload | A snapshot source like CSV (D-028) for `.xlsx` up to 5 MiB, sent as base64 and stored encrypted; one sheet; values as text. The archive's unpacked size is checked before opening (100 MiB, 2,000 parts) | openpyxl MIT |
+| Excel Upload | A spreadsheet-like source (D-028) for `.xlsx` up to 5 MiB, sent as base64 and stored encrypted; every sheet is a table. The archive's unpacked size is checked before opening (100 MiB, 2,000 parts) | openpyxl MIT |
 
 **Notes:**
 - File fields carry an `encoding` (text or base64), and a `textarea` field kind exists for
@@ -656,6 +668,37 @@ The first batch that can be verified end to end without a provider account.
 - The REST API source is also the base for API sources with a fixed setup (Shopify,
   HubSpot, KiotViet, Haravan): each becomes a preset of base URL, auth and endpoints.
 - Like the database test, the REST API test reaches whatever address an admin enters.
+
+## D-030: Google Analytics 4 reports (Accepted, 2026-11-30)
+
+**Setup, like Google Sheets (D-028):**
+- The source holds the customer's service account key and the first day to load.
+- A connection names the GA4 property by its numeric ID (the connection's schema). Each
+  table is a ready-made daily report of the Analytics Data API (`runReport`):
+
+| Table | Dimensions (the key) | Metrics |
+|---|---|---|
+| daily_overview | date | sessions, users, new and active users, page views, engaged sessions, engagement rate, average session duration, key events, revenue |
+| traffic_sources | date, source, medium, campaign | sessions, users, new users, engaged sessions, key events, revenue |
+| pages | date, page path, page title | page views, users, engagement time |
+| events | date, event name | event count, users |
+| devices | date, device category, operating system, browser | sessions, users |
+| locations | date, country, region, city | sessions, users |
+
+**Reading:**
+- The service account must be a Viewer of the property, with the Analytics Data API enabled.
+  It signs in with the read-only Analytics scope, through the shared Google module
+  (`sources/google.py`, with the same safety as Sheets).
+- `date` is the cursor. GA4 keeps processing the last day or two, so the source declares
+  `cursor_lag = 2`. The worker gives it to dlt's incremental (`lag`, in days), each run
+  reads again from two days before the last loaded date, and Upsert replaces those rows.
+- Pages of 50,000 rows, at most 2,000,000 rows per report and run. Integer metrics are
+  `bigint`; rates, durations and revenue are `double`.
+- Calls go straight to the REST API with google-auth: no new dependency.
+
+**Still a preview**, offered with Google Sheets behind `PIPECRATE_GOOGLE_SHEETS_ENABLED`,
+until verified with a real property. Custom reports (choosing dimensions and metrics) can
+come later.
 
 ## Open risks and questions
 

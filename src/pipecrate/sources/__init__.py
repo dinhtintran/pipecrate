@@ -44,8 +44,6 @@ class SourceType(Protocol):
 
 # Coming soon, in priority order. See D-019 for the requirements to enable a source.
 UPCOMING = [
-    {"id": "ga4", "title": "Google Analytics 4",
-     "description": "Reports, via a service account in your Google Cloud project."},
     {"id": "shopify", "title": "Shopify", "description": "Products from your store catalog."},
     {"id": "hubspot", "title": "HubSpot", "description": "CRM data via a scoped service key."},
     {"id": "facebook-ads", "title": "Facebook Ads",
@@ -55,9 +53,13 @@ UPCOMING = [
 ]
 
 
+GOOGLE = ("google-sheets", "ga4")
+
+
 def registry() -> dict[str, SourceType]:
     from pipecrate.sources.csv import CsvSource
     from pipecrate.sources.excel import ExcelSource
+    from pipecrate.sources.ga4 import Ga4Source
     from pipecrate.sources.mongodb import MongoSource
     from pipecrate.sources.restapi import RestApiSource
     from pipecrate.sources.sheets import SheetsSource
@@ -65,13 +67,14 @@ def registry() -> dict[str, SourceType]:
 
     return {t.id: t for t in (PostgresSource(), MySQLSource(), SqlServerSource(),
                               MongoSource(), RestApiSource(), CsvSource(), ExcelSource(),
-                              SheetsSource())}
+                              SheetsSource(), Ga4Source())}
 
 
 def catalog(settings: Settings) -> dict:
     types = []
     for source in registry().values():
-        available = source.id != "google-sheets" or settings.google_sheets_enabled
+        # Google sources are previews until verified with a real account (D-019).
+        available = source.id not in GOOGLE or settings.google_sheets_enabled
         types.append({"id": source.id, "title": source.title, "description": source.description,
                       "available": available,
                       "namePlaceholder": getattr(source, "name_placeholder", None),

@@ -43,48 +43,45 @@ def test_cells_become_text():
         "", "3", "3", "2.5", "true", "2026-01-02", "2026-01-02 09:05:00", "2026-01-02", "x"]
 
 
-def test_an_excel_source_reads_a_sheet_through_the_api(setup):
+def test_every_sheet_is_a_table(setup):
     client, _, _, _, _ = setup
-    body = {"name": "Orders workbook", "type": "excel", "config": {"sheet": "Orders"},
-            "secret": {"file": workbook({"Notes": [["a"]], "Orders": ORDERS}),
+    body = {"name": "Orders workbook", "type": "excel", "config": {},
+            "secret": {"file": workbook({"Ghi chú": [["a"]], "Đơn hàng": ORDERS}),
                        "fileName": "orders.xlsx"}}
     created = client.post("/api/sources", json=body)
     assert created.status_code == 201, created.text
     source = created.json()
-    assert source["test"]["ok"] and source["target"] == "orders.xlsx · Orders"
+    assert source["test"]["ok"] and source["target"] == "orders.xlsx"
     assert "145000" not in created.text  # the file never comes back
 
     found = client.get(f"/api/connections/sources/{source['id']}/discover").json()
-    [table] = found["tables"]
-    assert [c["name"] for c in table["columns"]] == ["ma_don", "ngay", "so_luong", "gia"]
-    assert table["supportedModes"] == ["full"]
+    assert [(t["name"], t["title"]) for t in found["tables"]] == [
+        ("ghi_chu", "Ghi chú"), ("don_hang", "Đơn hàng")]
+    orders = found["tables"][1]
+    assert [c["name"] for c in orders["columns"]] == ["ma_don", "ngay", "so_luong", "gia"]
 
     excel = ExcelSource()
-    with excel.extract({"sheet": "Orders", "fileName": "orders.xlsx"},
-                       {"file": body["secret"]["file"]}, "file",
-                       [{"name": "data", "mode": "full"}]) as extracted:
-        rows = list(extracted.resources["data"])
+    table = {"name": "don_hang", "mode": "full",
+             "options": {"startCell": "A1", "types": "auto", "dates": "dmy"}}
+    with excel.extract({"fileName": "orders.xlsx"}, {"file": body["secret"]["file"]}, "file",
+                       [table]) as extracted:
+        rows = list(extracted.resources["don_hang"])
     assert rows == [
-        {"ma_don": "001", "ngay": "2026-11-02", "so_luong": "3", "gia": "145000"},
-        {"ma_don": "002", "ngay": "2026-11-03 14:30:00", "so_luong": "1", "gia": "99.5"},
-        {"ma_don": "003", "ngay": "2026-11-04", "so_luong": "true"},
+        {"ma_don": "001", "ngay": dt.datetime(2026, 11, 2), "so_luong": "3", "gia": 145000.0},
+        {"ma_don": "002", "ngay": dt.datetime(2026, 11, 3, 14, 30), "so_luong": "1",
+         "gia": 99.5},
+        {"ma_don": "003", "ngay": dt.datetime(2026, 11, 4), "so_luong": "true", "gia": None},
     ]
 
 
-def test_the_first_sheet_is_the_default_and_bad_input_is_named(app_parts):
+def test_bad_workbooks_and_names_are_refused(app_parts):
     _, _, settings = app_parts
     excel = ExcelSource()
-    file = workbook({"First": [["id"], [1]], "Second": [["other"]]})
-    config, stored = excel.parse({}, {"file": file, "fileName": "a.xlsx"}, None, settings)
-    assert config == {"sheet": "", "fileName": "a.xlsx"}
-    assert excel.read(config, stored).columns == ["id"]
-    # Keeping the saved file while changing the sheet.
-    kept, again = excel.parse({"sheet": "Second"}, None, stored, settings)
-    assert again == stored and excel.read(kept, again).columns == ["other"]
-
-    with pytest.raises(ConfigError) as caught:
-        excel.parse({"sheet": "Missing"}, {"file": file, "fileName": "a.xlsx"}, None, settings)
-    assert "No sheet named 'Missing'" in caught.value.fields["sheet"]
+    file = workbook({"First": [["id"], [1]]})
+    config, stored = excel.parse({"sheet": "old setting"}, {"file": file, "fileName": "a.xlsx"},
+                                 None, settings)
+    assert config == {"fileName": "a.xlsx"}  # sheets are tables now; the old field is dropped
+    assert excel.parse({}, None, stored, settings)[1] == stored  # the saved file is kept
     for bad in ("not base64!", base64.b64encode(b"plain text").decode()):
         with pytest.raises(ConfigError) as caught:
             excel.parse({}, {"file": bad, "fileName": "a.xlsx"}, None, settings)

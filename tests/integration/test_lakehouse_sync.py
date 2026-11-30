@@ -152,7 +152,7 @@ def test_csv_upload_replaces_lakehouse_snapshot(stack):
         source_id = created.json()["id"]
         discovered = client.get(f"/api/connections/sources/{source_id}/discover").json()
         [table] = discovered["tables"]
-        assert table["supportedModes"] == ["full"]
+        assert table["supportedModes"] == ["full", "merge"]  # Replace or Update by key (D-028)
         connection = client.post("/api/connections", json={
             "name": "CSV to lakehouse", "sourceId": source_id, "destinationId": lake["id"],
             "config": {"schema": discovered["schema"], "tablePrefix": "warehouse_",

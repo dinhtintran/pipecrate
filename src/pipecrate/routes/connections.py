@@ -1,7 +1,7 @@
 """Connections (source -> destination, selected tables, schedule). Runs are in runs.py."""
 
 # No `from __future__ import annotations`: FastAPI resolves route annotations at runtime.
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
@@ -19,15 +19,29 @@ router = APIRouter(prefix="/api", dependencies=[Depends(require("editor"))])
 MAX_TABLES = 500
 
 
+class TableOptions(BaseModel):
+    """Spreadsheet-like sources: where the header is, and how values are typed."""
+
+    startCell: str = Field(default="A1", pattern=r"^[A-Z]{1,3}[1-9][0-9]{0,6}$")
+    types: Literal["text", "auto"] = "text"
+    dates: Literal["dmy", "mdy"] = "dmy"
+
+
 class TableSync(BaseModel):
     name: str = Field(min_length=1, max_length=128)
     mode: Literal["full", "append", "merge"]
     cursor: str | None = Field(default=None, max_length=128)
+    # Update by key (spreadsheet-like sources): the columns that identify a row.
+    key: list[Annotated[str, Field(min_length=1, max_length=128)]] = Field(
+        default_factory=list, max_length=5)
+    options: TableOptions | None = None
 
     @model_validator(mode="after")
     def _cursor(self) -> "TableSync":
         if self.mode == "full":
-            self.cursor = None
+            self.cursor, self.key = None, []
+        elif self.mode == "merge" and self.key:
+            self.key = list(dict.fromkeys(self.key))
         elif not self.cursor:
             raise ValueError(f"table {self.name}: choose a cursor column for incremental sync")
         return self
@@ -74,7 +88,13 @@ class ScheduleIn(BaseModel):
 
 def _parse_config(raw: dict) -> dict:
     try:
-        return ConnectionConfig.model_validate(raw).model_dump(by_alias=True)
+        config = ConnectionConfig.model_validate(raw).model_dump(by_alias=True)
+        for table in config["tables"]:  # keep database tables as {name, mode, cursor}
+            if not table["key"]:
+                del table["key"]
+            if table["options"] is None:
+                del table["options"]
+        return config
     except ValidationError as exc:
         fields: dict[str, str] = {}
         for error in exc.errors():
@@ -126,9 +146,18 @@ def _check_refs(session, body: ConnectionIn, config: dict) -> None:
         fields["sourceId"] = "Choose a source."
     else:
         kind = SOURCES.types().get(source.type)
-        if kind is not None and any(table["mode"] not in kind.sync_modes
-                                    for table in config["tables"]):
-            fields["tables"] = f"{kind.title} supports Replace only."
+        keyed = getattr(kind, "keyed", False)
+        labels = {"full": "Replace", "append": "Append", "merge": "Update by key" if keyed
+                  else "Upsert"}
+        tables = config["tables"]
+        if kind is not None and any(table["mode"] not in kind.sync_modes for table in tables):
+            fields["tables"] = (f"{kind.title} supports "
+                                f"{' and '.join(labels[m] for m in kind.sync_modes)}.")
+        elif keyed and any(t["mode"] == "merge" and not t.get("key") for t in tables):
+            fields["tables"] = "Update by key needs the key column(s) of each table."
+        elif not keyed and any(t.get("key") or t.get("options") for t in tables):
+            fields["tables"] = f"{kind.title if kind else 'This source'} reads keys from the " \
+                               "source; key and start cell are for spreadsheets."
     if session.get(Destination, body.destinationId) is None:
         fields["destinationId"] = "Choose a destination."
     if fields:

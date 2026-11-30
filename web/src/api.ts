@@ -41,6 +41,8 @@ export interface FormField {
   /** Shown only while the field `depends` has one of the values in `when`. */
   depends?: string;
   when?: string[];
+  /** File fields that may also be pasted as text (a JSON key). */
+  paste?: boolean;
 }
 
 export interface ConnectorType {
@@ -107,8 +109,21 @@ export interface DiscoveredTable {
   suggestedCursor: string | null;
   suggestedMode: SyncMode;
   supportedModes?: SyncMode[];
+  /** Spreadsheet-like sources: the tab's own name, the suggested start cell, and that
+   * Update by key, start cell and typing apply. `problem` explains an unreadable tab. */
+  title?: string;
+  startCell?: string;
+  keyed?: boolean;
+  problem?: string;
 }
-export interface Discovery { schemas: string[]; schema: string; tables: DiscoveredTable[] }
+export interface SchemaPrompt { label: string; placeholder: string; help: string; action?: string }
+export interface Discovery {
+  schemas: string[];
+  schema: string;
+  tables: DiscoveredTable[];
+  /** Sources whose schema is typed in, such as a Google Sheet URL. */
+  schemaPrompt?: SchemaPrompt;
+}
 
 export interface ConnectorOption {
   id: number;
@@ -124,7 +139,14 @@ interface ConnectionOptions {
 }
 
 export type SyncMode = "full" | "append" | "merge";
-export interface TableSync { name: string; mode: SyncMode; cursor: string | null }
+export interface TableOptions { startCell: string; types: "text" | "auto"; dates: "dmy" | "mdy" }
+export interface TableSync {
+  name: string;
+  mode: SyncMode;
+  cursor: string | null;
+  key?: string[];
+  options?: TableOptions;
+}
 export interface ConnectionConfig { schema: string; tablePrefix: string; tables: TableSync[] }
 
 export type RunStatus = "queued" | "running" | "succeeded" | "failed" | "cancelled" | "skipped";

@@ -23,12 +23,14 @@ function FileIcon({ name }: { name: string }) {
 /** A drop zone with a real button instead of the browser's file input. The input stays
  * in the page (hidden) so keyboard and screen-reader users get the native dialog. */
 export function FilePicker({ accept = "", maxBytes, file, onChange, savedName, hasSaved,
-                             disabled }: {
+                             disabled, allowPaste }: {
   accept?: string; maxBytes?: number | null; file?: File; onChange: (file?: File) => void;
-  savedName?: string | null; hasSaved?: boolean; disabled?: boolean;
+  savedName?: string | null; hasSaved?: boolean; disabled?: boolean; allowPaste?: boolean;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
+  const [pasting, setPasting] = useState(false);
+  const [text, setText] = useState("");
   const types = kinds(accept);
   const limits = [types.join(", "), maxBytes ? `up to ${size(maxBytes)}` : ""].filter(Boolean)
     .join(" · ");
@@ -45,7 +47,31 @@ export function FilePicker({ accept = "", maxBytes, file, onChange, savedName, h
   }
 
   const open = () => input.current?.click();
+  if (pasting) {
+    // Pasted text travels like a chosen file, so saving and encryption work the same way.
+    return (
+      <div className="file-paste">
+        <textarea className="plain-textarea mono" rows={6} value={text} disabled={disabled}
+                  spellCheck={false} aria-label="Paste the file's contents"
+                  placeholder={'{ "type": "service_account", "client_email": "…", … }'}
+                  onChange={(e) => {
+                    setText(e.target.value);
+                    onChange(e.target.value.trim()
+                      ? new File([e.target.value], "pasted-key.json", { type: "application/json" })
+                      : undefined);
+                  }} />
+        <button type="button" className="link" onClick={() => {
+          setPasting(false); setText(""); onChange(undefined);
+        }}>Choose a file instead</button>
+      </div>
+    );
+  }
+  const pasteLink = allowPaste && (
+    <button type="button" className="link file-alt" disabled={disabled}
+            onClick={() => { setPasting(true); onChange(undefined); }}>Paste the JSON instead</button>
+  );
   return (
+    <>
     <div className={`file-picker${over ? " over" : ""}${file ? " chosen" : ""}`}
          onDragOver={(e) => { e.preventDefault(); if (!disabled) setOver(true); }}
          onDragLeave={() => setOver(false)} onDrop={drop}>
@@ -82,5 +108,7 @@ export function FilePicker({ accept = "", maxBytes, file, onChange, savedName, h
         </>
       )}
     </div>
+    {pasteLink}
+    </>
   );
 }

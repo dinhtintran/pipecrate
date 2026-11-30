@@ -91,14 +91,14 @@ def run_once(client: httpx.Client, connection_id: int) -> dict:
     raise AssertionError("the run did not finish")
 
 
-def workbook() -> str:
+def workbook(rows=(("CF-250", 12), ("TE-100", 0))) -> str:
     from openpyxl import Workbook
 
     book = Workbook()
     sheet = book.active
     sheet.title = "Stock"
-    for row in (["Mã hàng", "Tồn kho"], ["CF-250", 12], ["TE-100", 0]):
-        sheet.append(row)
+    for row in (["Mã hàng", "Tồn kho"], *rows):
+        sheet.append(list(row))
     buffer = io.BytesIO()
     book.save(buffer)
     return base64.b64encode(buffer.getvalue()).decode()
@@ -167,10 +167,24 @@ def test_mongodb_rest_api_and_excel_reach_the_lakehouse(stack):
     assert again["status"] == "succeeded", again
     assert stack.trino("SELECT count(*) FROM lakehouse.raw.api_orders") == "5"  # no duplicates
 
-    excel_id = source({"name": "Stock sheet", "type": "excel", "config": {"sheet": "Stock"},
-                       "secret": {"file": workbook(), "fileName": "stock.xlsx"}})
+    # Excel: each sheet is a table; Update by key with numbers detected.
+    excel_body = {"name": "Stock sheet", "type": "excel", "config": {},
+                  "secret": {"file": workbook(), "fileName": "stock.xlsx"}}
+    excel_id = source(excel_body)
+    tabs = client.get(f"/api/connections/sources/{excel_id}/discover").json()["tables"]
+    assert [(t["name"], t["title"]) for t in tabs] == [("stock", "Stock")]
     excel_conn = connection("Stock", excel_id, "file", "stock_", [
-        {"name": "data", "mode": "full", "cursor": None}])
+        {"name": "stock", "mode": "merge", "key": ["ma_hang"],
+         "options": {"startCell": "A1", "types": "auto", "dates": "dmy"}}])
     assert run_once(client, excel_conn)["status"] == "succeeded"
-    assert stack.trino("SELECT ma_hang, ton_kho FROM lakehouse.raw.stock_data ORDER BY 1") \
-        == "CF-250,12\nTE-100,0"
+    stock = "SELECT ma_hang, ton_kho FROM lakehouse.raw.stock_stock ORDER BY 1"
+    assert stack.trino(stock) == "CF-250,12\nTE-100,0"
+    assert stack.trino("SELECT data_type FROM lakehouse.information_schema.columns WHERE "
+                       "table_name = 'stock_stock' AND column_name = 'ton_kho'") == "bigint"
+    replaced = client.put(f"/api/sources/{excel_id}", json={
+        **excel_body, "secret": {"file": workbook((("CF-250", 7), ("MA-01", 5), ("TE-100", 0))),
+                                 "fileName": "stock.xlsx"}})
+    assert replaced.status_code == 200, replaced.text
+    again = run_once(client, excel_conn)
+    assert again["status"] == "succeeded", again
+    assert stack.trino(stock) == "CF-250,7\nMA-01,5\nTE-100,0"  # updated by key, no duplicates

@@ -249,6 +249,7 @@ export function ConnectorEditor({ of, type, id }: {
                               onChange={(e) => set(e.target.value)} />
                   ) : f.kind === "file" ? (
                     <FilePicker accept={f.accept} maxBytes={f.max_bytes} file={files[f.name]}
+                                allowPaste={f.paste}
                                 disabled={busy !== ""} hasSaved={!!existing?.hasSecret}
                                 savedName={typeof existing?.config[`${f.name}Name`] === "string"
                                   ? String(existing.config[`${f.name}Name`]) : null}
