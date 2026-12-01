@@ -4,12 +4,16 @@ import {
   type FormField, message, type TelegramChats, type TestOutcome,
 } from "../../api";
 import { go, TestReport, TestStatus, TypeMark } from "../../components";
+import { GuideButton } from "../../docs/GuideButton";
 import { FilePicker } from "../../FilePicker";
 import { KINDS } from "./kinds";
 
 type Busy = "" | "testing" | "saving" | "deleting" | "sending" | "finding";
 // Fields a platform destination still asks for; the platform supplies everything else.
 const PLATFORM_FIELDS = new Set(["database", "schema"]);
+const GUIDE_PREFIX: Record<ConnectorKind, string> = {
+  sources: "source", destinations: "destination", channels: "channel",
+};
 
 function initialValues(fields: FormField[], config?: Config): Record<string, string> {
   const values: Record<string, string> = {};
@@ -183,10 +187,11 @@ export function ConnectorEditor({ of, type, id }: {
     <div className="page">
       <header className="page-head">
         <a href={`#/${of}`} className="back">← {meta.title}</a>
-        <div className="row">
+        <div className="row wrap">
           <TypeMark type={kind.id} />
           <h1>{existing ? existing.name : `Add ${kind.title}`}</h1>
           {existing && <TestStatus last={existing.lastTest} />}
+          <span className="grow-right"><GuideButton anchor={`${GUIDE_PREFIX[of]}-${kind.id}`} /></span>
         </div>
         {existing && <p className="muted">{existing.target}</p>}
       </header>
@@ -263,6 +268,8 @@ export function ConnectorEditor({ of, type, id }: {
                            onChange={(e) => set(e.target.value)} />
                   )}
                   {f.help && <span className="muted small">{f.help}</span>}
+                  {f.doc && !platform && <span><GuideButton variant="link" anchor={f.doc}
+                                                            label="How to get this" /></span>}
                   {fieldError(f.name)}
                 </label>
               );
@@ -336,6 +343,8 @@ export function ConnectorEditor({ of, type, id }: {
             </p>
           )}
           <p className="muted small">Use <strong>{meta.testLabel}</strong> to verify the settings before saving.</p>
+          <p className="muted small"><strong>Setup guide</strong> opens the steps for {kind.title} next
+            to this form, so you can follow them as you fill it in.</p>
         </aside>
 
         {existing && (

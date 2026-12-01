@@ -31,6 +31,7 @@ class Field:
     depends: str = ""
     when: tuple[str, ...] = ()
     paste: bool = False  # file fields: may also be pasted as text
+    doc: str = ""  # a heading id in docs/guide that explains how to get this value
 
 
 @dataclass(frozen=True)

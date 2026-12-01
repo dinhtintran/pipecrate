@@ -4,6 +4,9 @@ import {
   type Schedule, type SyncMode, type TableSync,
 } from "../../api";
 import { go, TypeMark } from "../../components";
+import { GuideButton } from "../../docs/GuideButton";
+import { type ReportPick, ReportTables } from "./ReportTables";
+import { type Pick, SheetTables } from "./SheetTables";
 import { ScheduleField } from "./ScheduleField";
 
 const MODES: { id: SyncMode; label: string; help: string }[] = [
@@ -12,18 +15,9 @@ const MODES: { id: SyncMode; label: string; help: string }[] = [
   { id: "merge", label: "Upsert changes", help: "New and changed rows replace old ones." },
 ];
 
-type Values = "text" | "auto_dmy" | "auto_mdy";
-type Pick = {
-  selected: boolean; mode: SyncMode; cursor: string | null;
-  // Spreadsheet-like tables: Update by key, where the header is, and how values are typed.
-  key: string | null; startCell: string; values: Values;
-};
-const VALUES: { id: Values; label: string }[] = [
-  { id: "text", label: "Text as is" },
-  { id: "auto_dmy", label: "Detect · 31/12" },
-  { id: "auto_mdy", label: "Detect · 12/31" },
-];
 const CELL = /^[A-Z]{1,3}[1-9][0-9]{0,6}$/;
+/** Guide sections for sources whose schema is typed in (a sheet link, a property ID). */
+const PROMPT_GUIDE: Record<string, string> = { "google-sheets": "sheets-share", ga4: "ga4-property" };
 
 function slug(name: string): string {
   return name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 24);
@@ -55,6 +49,9 @@ export function ConnectionEditor({ id, canManageConnectors }: {
   const [prefixTouched, setPrefixTouched] = useState(false);
   const [discovery, setDiscovery] = useState<Discovery | null>(null);
   const [picks, setPicks] = useState<Record<string, Pick>>({});
+  // Report sources (GA4): ready-made and custom reports.
+  const [reports, setReports] = useState<Record<string, ReportPick>>({});
+  const [customs, setCustoms] = useState<string[]>([]);
   const [saved, setSaved] = useState<TableSync[] | null>(null);
   const [schedule, setSchedule] = useState<Schedule | null>(id ? null : { kind: "manual" });
   const [filter, setFilter] = useState("");
@@ -92,6 +89,8 @@ export function ConnectionEditor({ id, canManageConnectors }: {
     let current = true;
     setDiscovery(null);
     setPicks({});
+    setReports({});
+    setCustoms([]);
     setLoadingTables(true);
     setError("");
     api.discover(sourceId, schema)
@@ -104,6 +103,23 @@ export function ConnectionEditor({ id, canManageConnectors }: {
           if (next[t.name]) next[t.name] = restored(t, next[t.name]);
         }
         setPicks(next);
+        if (found.reportFields) {
+          const byName = Object.fromEntries((saved ?? []).map((t) => [t.name, t]));
+          const all: Record<string, ReportPick> = {};
+          for (const t of found.tables) {
+            const was = byName[t.name];
+            all[t.name] = { selected: !!was && !was.options?.metrics, mode: was?.mode ?? "merge",
+                            startDate: was?.options?.startDate ?? "" };
+          }
+          const custom = (saved ?? []).filter((t) => t.options?.metrics?.length);
+          for (const t of custom) {
+            all[t.name] = { selected: true, mode: t.mode, startDate: t.options?.startDate ?? "",
+                            custom: { dimensions: t.options?.dimensions ?? [],
+                                      metrics: t.options?.metrics ?? [] } };
+          }
+          setReports(all);
+          setCustoms(custom.map((t) => t.name));
+        }
       })
       .catch((e) => { if (current) setError(message(e)); })
       .finally(() => { if (current) setLoadingTables(false); });
@@ -120,7 +136,13 @@ export function ConnectionEditor({ id, canManageConnectors }: {
 
   const tables = useMemo(() => (discovery?.tables ?? [])
     .filter((t) => t.name.toLowerCase().includes(filter.toLowerCase())), [discovery, filter]);
-  const chosen = Object.entries(picks).filter(([, p]) => p.selected);
+  const isReport = !!discovery?.reportFields;
+  const canMerge = destination?.supportedModes?.includes("merge") ?? true;
+  const chosenReports = Object.entries(reports).filter(([, p]) => p.selected);
+  // Reports need no cursor or start cell checks: `date` is their cursor.
+  const chosen = isReport ? [] : Object.entries(picks).filter(([, p]) => p.selected);
+  const selectedCount = isReport ? chosenReports.length : chosen.length;
+  const unsupportedMode = !canMerge && [...chosen, ...chosenReports].some(([, p]) => p.mode === "merge");
   const keyed = !!discovery?.tables.some((t) => t.keyed);
   const missingCursor = chosen.filter(([, p]) => p.mode !== "full"
     && (keyed ? p.mode === "merge" && !p.key : !p.cursor)).map(([n]) => n);
@@ -131,6 +153,21 @@ export function ConnectionEditor({ id, canManageConnectors }: {
     if (!schemaText.trim()) return;
     setSaved(null);
     setSchema(schemaText.trim());
+  }
+
+  function updateReport(table: string, patch: Partial<ReportPick>) {
+    setReports((all) => ({ ...all, [table]: { ...all[table], ...patch } }));
+  }
+
+  function addReport(table: string, dimensions: string[], metrics: string[]) {
+    setReports((all) => ({ ...all, [table]: { selected: true, mode: "merge", startDate: "",
+                                              custom: { dimensions, metrics } } }));
+    setCustoms((all) => [...all, table]);
+  }
+
+  function removeReport(table: string) {
+    setReports(({ [table]: _, ...rest }) => rest);
+    setCustoms((all) => all.filter((n) => n !== table));
   }
 
   function update(table: string, patch: Partial<Pick>) {
@@ -147,7 +184,11 @@ export function ConnectionEditor({ id, canManageConnectors }: {
       name, sourceId, destinationId, schedule: schedule ?? { kind: "manual" as const },
       config: {
         schema: discovery.schema, tablePrefix: prefix,
-        tables: chosen.map(([table, p]): TableSync => keyed ? {
+        tables: isReport ? chosenReports.map(([table, p]): TableSync => {
+          const options = { ...(p.startDate ? { startDate: p.startDate } : {}), ...p.custom };
+          return { name: table, mode: p.mode, cursor: p.mode === "full" ? null : "date",
+                   ...(Object.keys(options).length ? { options } : {}) };
+        }) : chosen.map(([table, p]): TableSync => keyed ? {
           name: table, mode: p.mode, cursor: null,
           key: p.mode === "merge" && p.key ? [p.key] : [],
           options: { startCell: p.startCell, types: p.values === "text" ? "text" : "auto",
@@ -191,7 +232,10 @@ export function ConnectionEditor({ id, canManageConnectors }: {
       <header className="page-head">
         <a href={id ? `#/connections/${id}` : "#/connections"} className="back">
           ← {id ? "Connection" : "Connections"}</a>
-        <h1>{id ? "Edit connection" : "New connection"}</h1>
+        <div className="row wrap">
+          <h1>{id ? "Edit connection" : "New connection"}</h1>
+          <span className="grow-right"><GuideButton anchor="connections" /></span>
+        </div>
         <p className="muted">Choose where data comes from, where it goes, and which tables to copy.</p>
       </header>
       {error && <div className="banner error" role="alert">{error}</div>}
@@ -237,7 +281,9 @@ export function ConnectionEditor({ id, canManageConnectors }: {
               <input value={prefix} maxLength={32} placeholder="shop_"
                      onChange={(e) => { setPrefix(e.target.value); setPrefixTouched(true); }} />
               <span className="muted small">
-                {destination ? <>Tables land in schema <code>{destination.schema}</code> as{" "}
+                {destination ? <>Tables land in {destination.type === "s3" ? "folder"
+                  : destination.type === "bigquery" ? "dataset" : "schema"}{" "}
+                  <code>{destination.schema}</code> as{" "}
                   <code>{prefix}orders</code>.</> : "Keeps tables from different sources apart."}
               </span>
               {fieldErrors.tablePrefix && <span className="field-error">{fieldErrors.tablePrefix}</span>}
@@ -248,15 +294,17 @@ export function ConnectionEditor({ id, canManageConnectors }: {
         <section className="card flush connection-tables">
           <div className="table-tools">
             <h3>Tables</h3>
-            {discovery && discovery.schemas.length > 1 && (
+            {discovery && (discovery.schemas.length > 1 || discovery.schemaLabels) && (
               <select aria-label="Schema" value={discovery.schema} className="auto"
                       onChange={(e) => { setSchema(e.target.value); setSaved(null); }}>
-                {discovery.schemas.map((s) => <option key={s}>{s}</option>)}
+                {discovery.schemas.map((s) => (
+                  <option key={s} value={s}>{discovery.schemaLabels?.[s] ?? s}</option>
+                ))}
               </select>
             )}
             <input className="auto" placeholder="Filter tables" value={filter}
                    onChange={(e) => setFilter(e.target.value)} aria-label="Filter tables" />
-            <span className="muted small grow-right">{chosen.length} selected</span>
+            <span className="muted small grow-right">{selectedCount} selected</span>
           </div>
           {discovery?.schemaPrompt && (
             <div className="schema-prompt pad">
@@ -273,15 +321,26 @@ export function ConnectionEditor({ id, canManageConnectors }: {
                     {discovery.schemaPrompt.action ?? "Load"}</button>
                 </span>
                 <span className="muted small">{discovery.schemaPrompt.help}</span>
+                {source && PROMPT_GUIDE[source.type] && (
+                  <span><GuideButton variant="link" anchor={PROMPT_GUIDE[source.type]}
+                                     label="Show me how" /></span>
+                )}
               </label>
             </div>
           )}
           {!sourceId ? <p className="muted pad">Choose a source to see its tables.</p>
             : loadingTables ? <p className="muted pad">Reading tables…</p>
             : !discovery ? null
+            : isReport && discovery.reportFields ? (
+              <ReportTables tables={tables} customs={customs} picks={reports}
+                            fields={discovery.reportFields} defaultStart={discovery.defaultStart}
+                            canMerge={canMerge}
+                            update={updateReport} add={addReport} remove={removeReport} />
+            )
             : discovery.tables.length === 0 ? (discovery.schemaPrompt ? null
               : <p className="muted pad">No tables in this schema.</p>)
             : keyed ? <SheetTables tables={tables} picks={picks} update={update}
+                                   canMerge={canMerge}
                                    allSelected={allVisibleSelected} /> : (
               <table className="table sync-table">
                 <thead>
@@ -317,7 +376,8 @@ export function ConnectionEditor({ id, canManageConnectors }: {
                                   onChange={(e) => update(t.name, { mode: e.target.value as SyncMode,
                                     cursor: p.cursor ?? t.suggestedCursor })}>
                             {MODES.filter((m) => !t.supportedModes || t.supportedModes.includes(m.id)).map((m) => (
-                              <option key={m.id} value={m.id} disabled={m.id === "merge" && !t.primaryKey.length}>
+                              <option key={m.id} value={m.id}
+                                      disabled={m.id === "merge" && (!canMerge || !t.primaryKey.length)}>
                                 {m.label}{m.id === "merge" && !t.primaryKey.length ? " (needs a key)" : ""}
                               </option>
                             ))}
@@ -351,13 +411,27 @@ export function ConnectionEditor({ id, canManageConnectors }: {
           )}
           <section className="card settings-guide">
             <h3>Sync modes</h3>
-            {keyed ? (
+            {isReport ? (
+              <dl>
+                {canMerge && <div><dt className="small">Upsert by day</dt>
+                  <dd className="muted small">Each run loads new days and the last two days again,
+                    because GA4 keeps updating them. Numbers end up as in GA4.</dd></div>}
+                <div><dt className="small">Replace</dt>
+                  <dd className="muted small">Each run reloads every day from the start date.</dd></div>
+                <div><dt className="small">Load from</dt>
+                  <dd className="muted small">The first day of the first run. Empty: the last
+                    365 days.</dd></div>
+                <div><dt className="small">Custom report</dt>
+                  <dd className="muted small">Choose dimensions and metrics of the property. Rows are
+                    per day; the dimensions are the key.</dd></div>
+              </dl>
+            ) : keyed ? (
               <dl>
                 <div><dt className="small">Replace</dt>
                   <dd className="muted small">Each run rebuilds the table from the tab.</dd></div>
-                <div><dt className="small">Update by key</dt>
+                {canMerge && <div><dt className="small">Update by key</dt>
                   <dd className="muted small">New rows are added and rows whose key already exists
-                    are replaced. Each key must appear once in the tab.</dd></div>
+                    are replaced. Each key must appear once in the tab.</dd></div>}
                 <div><dt className="small">Start cell</dt>
                   <dd className="muted small">Where the column names are, such as A3 when two title
                     rows come first.</dd></div>
@@ -368,7 +442,7 @@ export function ConnectionEditor({ id, canManageConnectors }: {
             ) : (
               <>
                 <dl>
-                  {MODES.map((mode) => (
+                  {MODES.filter((mode) => canMerge || mode.id !== "merge").map((mode) => (
                     <div key={mode.id}>
                       <dt className="small">{mode.label}</dt>
                       <dd className="muted small">{mode.help}</dd>
@@ -376,8 +450,8 @@ export function ConnectionEditor({ id, canManageConnectors }: {
                   ))}
                 </dl>
                 <p className="muted small">
-                  Append and upsert need a cursor such as <code>updated_at</code>. Upsert also needs
-                  a primary key.
+                  Append needs a cursor such as <code>updated_at</code>.
+                  {canMerge && " Upsert needs a cursor and a primary key."}
                 </p>
               </>
             )}
@@ -386,87 +460,18 @@ export function ConnectionEditor({ id, canManageConnectors }: {
 
         <div className="row between wrap connection-actions">
           <span className="small error-text">
+            {unsupportedMode && "Choose a supported sync mode for the selected destination. "}
             {missingCursor.length > 0 && (keyed ? `Choose the key column for: ${missingCursor.join(", ")}`
               : `Choose a cursor column for: ${missingCursor.join(", ")}`)}
             {badCell.length > 0 && ` Use a start cell such as A1 for: ${badCell.join(", ")}`}
           </span>
-          <button className="primary" disabled={busy || !name.trim() || !chosen.length
-                                                 || missingCursor.length > 0 || badCell.length > 0
+          <button className="primary" disabled={busy || !name.trim() || !selectedCount
+                                                 || unsupportedMode || missingCursor.length > 0 || badCell.length > 0
                                                  || !destinationId}>
             {busy ? "Saving…" : id ? "Save changes" : "Create connection"}
           </button>
         </div>
       </form>
     </div>
-  );
-}
-
-/** Tabs of a spreadsheet-like source: Replace or Update by key, where the header is, and
- * how values are typed. */
-function SheetTables({ tables, picks, update, allSelected }: {
-  tables: DiscoveredTable[]; picks: Record<string, Pick>; allSelected: boolean;
-  update: (table: string, patch: Partial<Pick>) => void;
-}) {
-  return (
-    <table className="table sync-table sheet-table">
-      <thead>
-        <tr>
-          <th className="check-col">
-            <input type="checkbox" checked={allSelected} aria-label="Select all"
-                   onChange={(e) => tables.forEach((t) => update(t.name, { selected: e.target.checked }))} />
-          </th>
-          <th>Tab</th><th>How to sync</th><th>Key column</th><th>Start cell</th><th>Values</th>
-        </tr>
-      </thead>
-      <tbody>
-        {tables.map((t) => {
-          const p = picks[t.name];
-          if (!p) return null;
-          return (
-            <tr key={t.name} className={p.selected ? "" : "dim"}>
-              <td className="check-col">
-                <input type="checkbox" checked={p.selected} aria-label={`Sync ${t.title ?? t.name}`}
-                       onChange={(e) => update(t.name, { selected: e.target.checked })} />
-              </td>
-              <td>
-                <strong>{t.title ?? t.name}</strong>
-                <span className="muted small block">
-                  {t.title && t.title !== t.name ? <>table <code>{t.name}</code> · </> : null}
-                  {t.columns.length} columns
-                </span>
-                {t.problem && <span className="small error-text block">{t.problem}</span>}
-              </td>
-              <td>
-                <select value={p.mode} disabled={!p.selected} aria-label={`Mode for ${t.name}`}
-                        onChange={(e) => update(t.name, { mode: e.target.value as SyncMode })}>
-                  <option value="full">Replace</option>
-                  {t.supportedModes?.includes("merge") && <option value="merge">Update by key</option>}
-                </select>
-              </td>
-              <td>
-                {p.mode !== "merge" ? <span className="muted small">Not needed</span> : (
-                  <select value={p.key ?? ""} disabled={!p.selected} aria-label={`Key for ${t.name}`}
-                          onChange={(e) => update(t.name, { key: e.target.value || null })}>
-                    <option value="">Choose a column</option>
-                    {t.columns.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
-                  </select>
-                )}
-              </td>
-              <td>
-                <input className="mono cell-input" value={p.startCell} maxLength={10}
-                       disabled={!p.selected} aria-label={`Start cell for ${t.name}`}
-                       onChange={(e) => update(t.name, { startCell: e.target.value.toUpperCase() })} />
-              </td>
-              <td>
-                <select value={p.values} disabled={!p.selected} aria-label={`Values of ${t.name}`}
-                        onChange={(e) => update(t.name, { values: e.target.value as Values })}>
-                  {VALUES.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}
-                </select>
-              </td>
-            </tr>
-          );
-        })}
-      </tbody>
-    </table>
   );
 }

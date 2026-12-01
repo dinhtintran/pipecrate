@@ -46,7 +46,7 @@ export function Login({ onSignedIn }: { onSignedIn: (user: User) => void }) {
         </button>
         <p className="muted small">
           First sign-in: the admin password is <code>PIPECRATE_ADMIN_PASSWORD</code> in the
-          project's <code>.env</code> file.
+          project's <code>.env</code> file. <a href="#/docs">Read the docs</a>.
         </p>
       </form>
     </div>

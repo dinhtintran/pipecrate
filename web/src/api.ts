@@ -43,6 +43,8 @@ export interface FormField {
   when?: string[];
   /** File fields that may also be pasted as text (a JSON key). */
   paste?: boolean;
+  /** A heading id in the guide that explains how to get this value. */
+  doc?: string;
 }
 
 export interface ConnectorType {
@@ -123,7 +125,13 @@ export interface Discovery {
   tables: DiscoveredTable[];
   /** Sources whose schema is typed in, such as a Google Sheet URL. */
   schemaPrompt?: SchemaPrompt;
+  /** Readable names of the schemas, such as "Web (Shop)" for a GA4 property. */
+  schemaLabels?: Record<string, string>;
+  /** Report sources (GA4): the fields custom reports can use, and the default first day. */
+  reportFields?: { dimensions: ReportField[]; metrics: ReportField[] };
+  defaultStart?: string;
 }
+export interface ReportField { name: string; label: string; category: string }
 
 export interface ConnectorOption {
   id: number;
@@ -131,6 +139,7 @@ export interface ConnectorOption {
   type: string;
   typeTitle: string;
   schema: string | null;
+  supportedModes?: SyncMode[] | null;
 }
 
 interface ConnectionOptions {
@@ -139,7 +148,12 @@ interface ConnectionOptions {
 }
 
 export type SyncMode = "full" | "append" | "merge";
-export interface TableOptions { startCell: string; types: "text" | "auto"; dates: "dmy" | "mdy" }
+export interface TableOptions {
+  // Spreadsheets
+  startCell?: string; types?: "text" | "auto"; dates?: "dmy" | "mdy";
+  // Reports (GA4): the first day to load, and the fields of a custom report
+  startDate?: string; dimensions?: string[]; metrics?: string[];
+}
 export interface TableSync {
   name: string;
   mode: SyncMode;

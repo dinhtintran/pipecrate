@@ -1,7 +1,7 @@
 # PipeCrate architecture and roadmap
 
 Audience: contributors and coding agents. Decisions and open risks are in
-[decisions.md](decisions.md); how to use the app is in [user-guide.md](user-guide.md).
+[decisions.md](decisions.md); how to use the app is in [guide/](guide/01-start.md).
 
 ## 1. What PipeCrate is
 

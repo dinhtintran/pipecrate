@@ -158,6 +158,9 @@ def _load(plan: dict, src_type, dst_type, settings: Settings) -> dict[str, int]:
 
     config = plan["config"]
     tables = config["tables"]
+    supported_modes = getattr(dst_type, "sync_modes", None)
+    if supported_modes and any(t["mode"] not in supported_modes for t in tables):
+        raise RuntimeError(f"{dst_type.title} supports Replace and Append.")
     prefix = config.get("tablePrefix", "")
     _, src_config, src_secret, src_name = plan["source"]
     dst_kind, dst_config, dst_secret, dst_name = plan["destination"]
@@ -177,26 +180,20 @@ def _load(plan: dict, src_type, dst_type, settings: Settings) -> dict[str, int]:
             log.info("  %s -> %s (%s%s)", table["name"], prefix + table["name"], table["mode"],
                      f", cursor {table['cursor']}" if table.get("cursor") else "")
 
-        if lake is not None:
-            from pipecrate.lakehouse import dlt_destination, ensure_warehouse
-
-            ensure_warehouse(lake)
-            destination, dataset = dlt_destination(lake), dst_config["schema"]
-        else:
-            credentials, dataset = dst_type.dlt_target(dst_config, dst_secret, settings)
-            destination = dlt.destinations.postgres(credentials=credentials)
+        destination, dataset = dst_type.dlt_target(dst_config, dst_secret, settings)
         with tempfile.TemporaryDirectory(prefix="pipecrate-dlt-") as workdir:
             pipeline = dlt.pipeline(pipeline_name=name, destination=destination,
                                     dataset_name=dataset, pipelines_dir=workdir)
             info = pipeline.run(source, schema=dlt.Schema(name),
-                                refresh="drop_sources" if plan["full_reload"] else None)
+                                refresh="drop_sources" if plan["full_reload"] else None,
+                                loader_file_format=getattr(dst_type, "loader_file_format", None),
+                                table_format=getattr(dst_type, "table_format", None))
             if info.has_failed_jobs:
                 raise RuntimeError("some tables failed to load; see the log above")
             counts = dict(pipeline.last_trace.last_normalize_info.row_counts)
-            schema = pipeline.default_schema
             if lake is not None:
-                counts = _merge_into_lakehouse(lake, schema, dataset, tables, prefix, counts,
-                                               plan["full_reload"])
+                counts = _merge_into_lakehouse(lake, pipeline.default_schema, dataset, tables,
+                                               prefix, counts, plan["full_reload"])
     loaded = {f"{prefix}{t['name']}": 0 for t in tables}  # unchanged tables show 0
     loaded.update({t: n for t, n in counts.items() if not t.startswith("_dlt")})
     return loaded

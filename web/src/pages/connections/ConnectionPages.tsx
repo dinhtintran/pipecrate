@@ -209,7 +209,9 @@ export function ConnectionDetail({ id, canManageConnectors }: {
               <span aria-hidden>→</span>
               <ConnectorRef kind="destinations" connector={connection.destination}
                             linked={canManageConnectors} />
-              <span>· schema <code>{connection.destination.schema}</code></span>
+              <span>· {connection.destination.type === "s3" ? "folder"
+                : connection.destination.type === "bigquery" ? "dataset" : "schema"}{" "}
+                <code>{connection.destination.schema}</code></span>
             </div>
           </div>
           <div className="row wrap">

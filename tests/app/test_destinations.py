@@ -64,11 +64,15 @@ def create(client, **overrides):
     return client.post("/api/destinations", json=body)
 
 
-def test_catalog_lists_postgres_upcoming_types_and_platform(client):
+def test_catalog_lists_available_upcoming_types_and_platform(client):
     data = client.get("/api/destination-types").json()
     types = {t["id"]: t for t in data["types"]}
     assert types["postgres"]["available"] is True
-    assert {"bigquery", "clickhouse"} <= {i for i, t in types.items() if not t["available"]}
+    assert types["bigquery"]["available"] is True
+    assert types["s3"]["available"] is True
+    assert types["clickhouse"]["available"] is True and types["mysql"]["available"] is True
+    assert types["sqlserver"]["available"] is True
+    assert all(types[t]["available"] for t in ("gcs", "adls", "fabric"))
     password = next(f for f in types["postgres"]["fields"] if f["name"] == "password")
     assert password["secret"] is True and password["kind"] == "password"
     assert data["platform"] == {"databases": ["analytics"]}
@@ -111,7 +115,7 @@ def test_validation_errors_are_reported_per_field(client):
     assert no_password.json()["detail"]["fields"] == {"password": "Required."}
     extra = create(client, config={**SERVER, "options": "-c evil"})
     assert extra.status_code == 422
-    unknown = create(client, type="bigquery")
+    unknown = create(client, type="clickhouse")
     assert unknown.status_code == 422
 
 

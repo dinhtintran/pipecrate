@@ -33,7 +33,8 @@ class SlackChannel:
     title = "Slack"
     description = "Post to a Slack channel through an incoming webhook."
     fields = (
-        FormField("webhookUrl", "Webhook URL", kind="password", required=True, secret=True,
+        FormField("webhookUrl", "Webhook URL", doc="slack-webhook",
+                  kind="password", required=True, secret=True,
                   placeholder="https://hooks.slack.com/services/…",
                   help="In Slack: create an app, turn on Incoming Webhooks, add one for the "
                        "channel, and copy its URL."),

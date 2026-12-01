@@ -4,6 +4,7 @@ then read back through Trino.
 Run with: uv run pytest -m integration -k lakehouse_sync
 """
 
+import json
 import time
 
 import httpx
@@ -178,3 +179,95 @@ def test_csv_upload_replaces_lakehouse_snapshot(stack):
         run = run_once(client, connection_id)
         assert run["status"] == "succeeded" and run["tables"] == {"warehouse_data": 0}, run
         assert trino(stack, "SELECT count(*) FROM lakehouse.raw.warehouse_data") == "0"
+
+
+def read_parquet(stack, table):
+    reader = """
+import io
+import json
+import sys
+from contextlib import closing
+
+from botocore.session import get_session
+from pyarrow import parquet
+
+from pipecrate.settings import Settings
+
+lake = Settings.from_env().lakehouse
+client = get_session().create_client("s3", endpoint_url=lake.s3_endpoint,
+                                     region_name=lake.s3_region,
+                                     aws_access_key_id=lake.s3_access_key,
+                                     aws_secret_access_key=lake.s3_secret_key)
+with closing(client):
+    prefix = "exports/qa/raw/" + sys.argv[1] + "/"
+    keys = [item["Key"] for item in client.list_objects_v2(
+        Bucket=lake.bucket, Prefix=prefix).get("Contents", []) if item["Key"].endswith(".parquet")]
+    rows = []
+    for key in keys:
+        content = client.get_object(Bucket=lake.bucket, Key=key)["Body"].read()
+        rows.extend(parquet.read_table(io.BytesIO(content), columns=["id"]).to_pylist())
+    print(json.dumps(sorted(row["id"] for row in rows)))
+"""
+    return json.loads(stack.compose("exec", "-T", "pipecrate", "python", "-c", reader, table)
+                      .stdout.strip())
+
+
+def test_s3_parquet_replaces_files_and_restores_append_cursor(stack):
+    stack.psql("""CREATE TABLE events (id int PRIMARY KEY, updated_at timestamptz NOT NULL);
+                  INSERT INTO events VALUES (1, now() - interval '1 day');""", db="shop")
+    with httpx.Client(base_url=stack.url, headers=HEADERS, timeout=60) as client:
+        assert client.post("/api/auth/login", json={
+            "username": "admin",
+            "password": stack.env["PIPECRATE_ADMIN_PASSWORD"],
+        }).status_code == 200
+        created = client.post("/api/destinations", json={
+            "name": "S3 export", "type": "s3",
+            "config": {"bucket": "lakehouse", "prefix": "exports/qa",
+                       "endpoint": "http://seaweedfs:8333"},
+            "secret": {"accessKeyId": stack.env["S3_ACCESS_KEY"],
+                       "secretAccessKey": stack.env["S3_SECRET_KEY"]},
+        })
+        assert created.status_code == 201, created.status_code
+        dest_id = created.json()["id"]
+        assert created.json()["test"]["ok"], created.json()["test"]
+        assert stack.env["S3_SECRET_KEY"] not in created.text
+        csv_body = {"name": "Orders CSV", "type": "csv", "config": {},
+                    "secret": {"file": "id,name\n001,Ada\n002,Lin\n", "fileName": "orders.csv"}}
+        csv = client.post("/api/sources", json=csv_body).json()
+        snapshot = client.post("/api/connections", json={
+            "name": "Orders snapshot", "sourceId": csv["id"], "destinationId": dest_id,
+            "config": {"schema": "file", "tablePrefix": "orders_",
+                       "tables": [{"name": "data", "mode": "full"}]},
+        }).raise_for_status().json()
+        result = run_once(client, snapshot["id"])
+        assert result["status"] == "succeeded", result
+        assert read_parquet(stack, "orders_data") == ["001", "002"]
+
+        csv_body["secret"]["file"] = "id,name\n003,Kim\n"
+        client.put(f"/api/sources/{csv['id']}", json=csv_body).raise_for_status()
+        result = run_once(client, snapshot["id"])
+        assert result["status"] == "succeeded", result
+        assert read_parquet(stack, "orders_data") == ["003"]
+
+        database = client.post("/api/sources", json={
+            "name": "Shop DB", "type": "postgres",
+            "config": {"host": "postgres", "port": 5432, "database": "shop",
+                       "username": "pipecrate", "sslmode": "disable"},
+            "secret": {"password": stack.env["POSTGRES_PASSWORD"]},
+        }).raise_for_status().json()
+        options = client.get("/api/connections/options").raise_for_status().json()["destinations"]
+        [option] = [d for d in options if d["id"] == dest_id]
+        assert option["supportedModes"] == ["full", "append"]
+        append = {"name": "Events export", "sourceId": database["id"], "destinationId": dest_id,
+                  "config": {"schema": "public", "tablePrefix": "shop_", "tables": [
+                      {"name": "events", "mode": "merge", "cursor": "updated_at"}]}}
+        rejected = client.post("/api/connections", json=append)
+        assert rejected.status_code == 422 and "Amazon S3" in rejected.text
+        append["config"]["tables"][0]["mode"] = "append"
+        created = client.post("/api/connections", json=append).raise_for_status().json()
+        result = run_once(client, created["id"])
+        assert result["status"] == "succeeded", result
+        stack.psql("INSERT INTO events VALUES (2, now());", db="shop")
+        result = run_once(client, created["id"])
+        assert result["status"] == "succeeded" and result["rowsLoaded"] == 1, result
+        assert read_parquet(stack, "shop_events") == [1, 2]

@@ -1,10 +1,12 @@
 import {
-  BellSimple, ChartBar, ClockCounterClockwise, Database, FlowArrow, Function, type Icon, List, Notebook,
+  BellSimple, BookOpen, ChartBar, ClockCounterClockwise, Database, FlowArrow, Function, type Icon, List, Notebook,
   SidebarSimple, SignOut, SquaresFour, TerminalWindow, TrayArrowDown, UsersThree, X,
 } from "@phosphor-icons/react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { api, SESSION_EXPIRED, type ConnectorKind, type Role, type User } from "./api";
 import { Logo, Wordmark } from "./components";
+import { guide, useGuideTrail } from "./docs/GuideButton";
+import { GuideSlot } from "./docs/GuideSlot";
 import { Account } from "./pages/Account";
 import { ConnectionEditor } from "./pages/connections/ConnectionEditor";
 import { ConnectionDetail, ConnectionList } from "./pages/connections/ConnectionPages";
@@ -25,6 +27,7 @@ import { Users } from "./pages/Users";
 
 type NavItem = { id: string; label: string; icon: Icon; role: Role };
 const ROLE_RANK: Record<Role, number> = { viewer: 0, editor: 1, admin: 2 };
+const DocsPage = lazy(() => import("./pages/DocsPage"));
 
 /** Grouped by the flow of work: bring data in, shape and explore it, then watch it. */
 const NAV: { label: string | null; items: NavItem[] }[] = [
@@ -49,6 +52,9 @@ const NAV: { label: string | null; items: NavItem[] }[] = [
     { id: "channels", label: "Notifications", icon: BellSimple, role: "admin" },
     { id: "users", label: "Users", icon: UsersThree, role: "admin" },
   ] },
+  { label: "Help", items: [
+    { id: "docs", label: "Docs", icon: BookOpen, role: "viewer" },
+  ] },
 ];
 
 function currentRoute(): string {
@@ -67,6 +73,9 @@ export function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
   const workspace = useRef<HTMLElement>(null);
+  const guideTrail = useGuideTrail();
+  // The Docs page has the whole guide; the panel stays closed behind it.
+  useEffect(() => { if (route.startsWith("docs")) guide.close(); }, [route]);
 
   useEffect(() => {
     const onHash = () => {
@@ -91,6 +100,15 @@ export function App() {
     window.location.hash = "";
   }, []);
 
+  const [requested, sub, extra, more] = route.split("/");
+  if (requested === "docs") {
+    return (
+      <Suspense fallback={<div className="loading" aria-busy="true">Loading documentation…</div>}>
+        <DocsPage topic={sub} heading={extra} signedIn={!!user} />
+      </Suspense>
+    );
+  }
+
   if (user === undefined) return <div className="loading" aria-busy="true">Loading…</div>;
   if (user === null) return <Login onSignedIn={setUser} />;
   if (user.mustChangePassword) {
@@ -101,7 +119,6 @@ export function App() {
 
   const canEdit = ROLE_RANK[user.role] >= ROLE_RANK.editor;
   const home = canEdit ? "overview" : "dashboards";
-  const [requested, sub, extra, more] = route.split("/");
   const nav = NAV.map(({ label, items }) => ({
     label, items: items.filter((item) => ROLE_RANK[user.role] >= ROLE_RANK[item.role]),
   })).filter((group) => group.items.length);
@@ -109,7 +126,8 @@ export function App() {
   const allowed = (top === "account" || nav.some((group) => group.items.some((item) => item.id === top)))
     && (canEdit || top !== "dashboards" || extra !== "tiles");
   return (
-    <div className={`shell${compact ? " compact-nav" : ""}${menuOpen ? " menu-open" : ""}`}
+    <div className={`shell${compact ? " compact-nav" : ""}${menuOpen ? " menu-open" : ""}${
+      guideTrail.length ? " guide-open" : ""}`}
          onKeyDown={(event) => {
            if (event.key === "Escape" && menuOpen) {
              setMenuOpen(false);
@@ -178,6 +196,7 @@ export function App() {
           </section>
         )}
       </main>
+      <GuideSlot />
     </div>
   );
 }

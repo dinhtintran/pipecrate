@@ -137,14 +137,15 @@ class PostgresDestination:
         return [_connection_params(config, secret, settings)["password"]]
 
     def dlt_target(self, config: dict, secret: dict | None,
-                   settings: Settings) -> tuple[str, str]:
-        """(credentials URL for dlt's postgres destination, dataset name = schema)."""
+                   settings: Settings):
+        from dlt.destinations import postgres
+
         params = _connection_params(config, secret, settings)
         url = URL.create("postgresql", username=params["user"], password=params["password"],
                          host=params["host"], port=params["port"], database=params["dbname"],
                          query={"sslmode": params["sslmode"],
                                 "connect_timeout": str(CONNECT_TIMEOUT)})
-        return url.render_as_string(hide_password=False), config["schema"]
+        return postgres(credentials=url.render_as_string(hide_password=False)), config["schema"]
 
 
 def _connection_params(config: dict, secret: dict | None, settings: Settings) -> dict:

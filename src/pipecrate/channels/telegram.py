@@ -64,7 +64,8 @@ class TelegramChannel:
     title = "Telegram"
     description = "Message a Telegram chat or group through your own bot."
     fields = (
-        FormField("botToken", "Bot token", kind="password", required=True, secret=True,
+        FormField("botToken", "Bot token", doc="telegram-bot",
+                  kind="password", required=True, secret=True,
                   placeholder="123456789:AA…",
                   help="Create a bot with @BotFather in Telegram and copy the token it gives "
                        "you."),

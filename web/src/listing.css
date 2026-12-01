@@ -92,3 +92,28 @@ button.link.file-alt, .file-paste button.link { align-self: flex-start; margin-t
 .schema-prompt input { flex: 1; }
 .sheet-table input.cell-input { width: 76px; height: 30px; }
 .sheet-table select { min-width: 140px; }
+
+/* Report sources (GA4): ready-made and custom reports */
+.report-table input.date-input { width: 150px; height: 30px; }
+.report-table select { min-width: 150px; }
+.report-table .row-actions { text-align: right; white-space: nowrap; }
+.report-table .row-actions button.link { color: var(--error); }
+.report-badge { height: 20px; margin-left: 8px; font-size: 11px; vertical-align: 1px; }
+.report-add { border-top: 1px solid var(--border); }
+.custom-report { display: flex; flex-direction: column; gap: 14px; padding: 16px;
+  border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface-2); }
+.custom-report h4 { margin: 0; font-size: 14px; font-weight: 600; }
+.custom-report > label { display: flex; flex-direction: column; gap: 6px; max-width: 360px; }
+.field-pickers { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 14px; }
+.field-list { min-width: 0; margin: 0; padding: 12px; display: flex; flex-direction: column;
+  gap: 8px; border: 1px solid var(--border); border-radius: var(--r-md);
+  background: var(--surface); }
+.field-list legend { padding: 0 4px; font-weight: 600; font-size: 13px; }
+.field-list ul { list-style: none; margin: 0; padding: 0; max-height: 240px; overflow-y: auto; }
+.field-list li label { display: grid; grid-template-columns: auto 1fr auto; align-items: center;
+  gap: 8px; padding: 5px 4px; border-radius: var(--r-sm); font-weight: 400; cursor: pointer; }
+.field-list li label:hover { background: var(--surface-2); }
+.field-list li label.dim { opacity: .5; cursor: default; }
+.field-list .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.field-list .chips .chip { cursor: pointer; }

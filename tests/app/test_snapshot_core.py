@@ -39,6 +39,11 @@ class FakeSheet(SnapshotSource):
         return SHEET[:limit] if limit else SHEET
 
 
+class HoleSheet(FakeSheet):
+    def values(self, config, secret, schema, title, limit):
+        return [["Mã", "Tên"], ["001", "a"], ["", "b"]]
+
+
 def test_cells_and_tab_names():
     assert [cell_position(c) for c in ("A1", "B3", "AA10", " c2 ")] == [
         (0, 0), (2, 1), (9, 26), (1, 2)]
@@ -100,6 +105,10 @@ def test_runs_type_values_and_key_the_table():
         columns = pipeline.default_schema.get_table("thang_11")["columns"]
         assert columns["ma"]["primary_key"] and columns["so_tien"]["data_type"] == "double"
 
+    assert not columns["ma"]["nullable"] and columns["so_tien"]["nullable"]
+    with pytest.raises(SourceReadError, match="data row 2 has no value in key column ma"), \
+            HoleSheet().extract({}, None, "file", [{**table, "options": {}}]):
+        pass
     wrong = {**table, "key": ["order_id"]}
     with pytest.raises(SourceReadError, match="no column named order_id"), \
             FakeSheet().extract({}, None, "file", [wrong]):

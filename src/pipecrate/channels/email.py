@@ -80,7 +80,7 @@ class EmailChannel:
                        "network."),
         FormField("username", "Username", placeholder="pipecrate@example.com",
                   help="Leave blank if the server needs no sign-in."),
-        FormField("password", "Password", kind="password", secret=True,
+        FormField("password", "Password", doc="email-password", kind="password", secret=True,
                   help="For Gmail or Microsoft 365, create an app password."),
         FormField("sender", "From", required=True, placeholder="pipecrate@example.com"),
         FormField("recipients", "To", required=True, placeholder="data-team@example.com",

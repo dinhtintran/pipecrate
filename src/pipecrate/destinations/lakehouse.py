@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from pipecrate.connectors import Check, ConfigError, TestResult, clean
 from pipecrate.connectors import Field as FormField
-from pipecrate.lakehouse import LakehouseError, Trino, ensure_warehouse
+from pipecrate.lakehouse import LakehouseError, Trino, dlt_destination, ensure_warehouse
 from pipecrate.settings import Settings
 
 NOT_CONFIGURED = "This platform has no lakehouse configured."
@@ -48,6 +48,13 @@ class LakehouseDestination:
 
     def secrets(self, config: dict, secret: dict | None, settings: Settings) -> list[str]:
         return [settings.lakehouse.s3_secret_key] if settings.lakehouse else []
+
+    def dlt_target(self, config: dict, secret: dict | None, settings: Settings):
+        lake = settings.lakehouse
+        if lake is None:
+            raise LakehouseError(NOT_CONFIGURED)
+        ensure_warehouse(lake)
+        return dlt_destination(lake), config["schema"]
 
     def test(self, config: dict, secret: dict | None, settings: Settings) -> TestResult:
         lake = settings.lakehouse

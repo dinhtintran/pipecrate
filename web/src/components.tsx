@@ -1,6 +1,6 @@
 import {
-  BracketsCurly, CheckCircle, Circle, CircleNotch, Clock, FastForwardCircle, FileCsv, type Icon,
-  MinusCircle, Plugs, XCircle,
+  BracketsCurly, CheckCircle, Circle, CircleNotch, Clock, Cloud, CloudArrowUp,
+  FastForwardCircle, FileCsv, type Icon, MinusCircle, Plugs, Stack, XCircle,
 } from "@phosphor-icons/react";
 import { useEffect, useRef } from "react";
 import type { Connector, RunInfo, RunStatus, TestOutcome } from "./api";
@@ -29,7 +29,11 @@ const CHANNEL_MARKS = new Map([
   ["telegram", { mark: "TG", tone: "blue" }],
 ]);
 
-const CONNECTOR_ICONS = new Map<string, Icon>([["csv", FileCsv], ["rest-api", BracketsCurly]]);
+// Destinations without a bundled logo yet use a plain icon.
+const CONNECTOR_ICONS = new Map<string, Icon>([
+  ["csv", FileCsv], ["rest-api", BracketsCurly], ["gcs", CloudArrowUp], ["adls", Cloud],
+  ["fabric", Stack],
+]);
 
 export function TypeMark({ type }: { type: string }) {
   const logo = CONNECTOR_LOGOS.get(type);

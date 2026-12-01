@@ -1,0 +1,99 @@
+/* Guide text, on the Docs page and in the guide panel. */
+.prose { line-height: 1.65; overflow-wrap: break-word; }
+.prose h2, .prose h3 { scroll-margin-top: 86px; margin: 28px 0 10px; letter-spacing: -.01em; }
+.prose h2 { font-size: 1.25rem; }
+.prose h3 { font-size: 1rem; }
+.prose > :first-child { margin-top: 0; }
+.prose p { margin-block: 12px; }
+.prose ul, .prose ol { padding-inline-start: 24px; }
+.prose li + li { margin-top: 5px; }
+.prose li > p { margin-block: 6px; }
+.prose strong { color: var(--text); font-weight: 650; }
+.prose code {
+  padding: 1px 5px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface-2);
+  font-size: .88em;
+}
+.prose pre {
+  overflow-x: auto;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  line-height: 1.5;
+}
+.prose pre code { padding: 0; border: 0; background: none; }
+
+/* Numbered steps: a filled number in a circle, easy to follow while filling a form. */
+.prose ol { list-style: none; counter-reset: step; padding-inline-start: 34px; }
+.prose ol > li { counter-increment: step; position: relative; }
+.prose ol > li::before {
+  content: counter(step);
+  position: absolute;
+  inset-inline-start: -34px;
+  top: .15em;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.prose-table { overflow-x: auto; margin-block: 16px; }
+.prose-table table { width: 100%; border-collapse: collapse; font-size: .94em; }
+.prose-table th, .prose-table td {
+  padding: 8px 11px;
+  border: 1px solid var(--border);
+  text-align: start;
+  vertical-align: top;
+}
+.prose-table th { background: var(--surface-2); font-weight: 600; }
+
+/* > [!NOTE] / [!TIP] / [!IMPORTANT] / [!WARNING] */
+.prose .callout {
+  --tone: var(--muted);
+  --tone-bg: var(--surface-2);
+  --tone-line: var(--border-strong);
+  margin-block: 16px;
+  padding: 10px 14px 10px 16px;
+  border: 1px solid var(--tone-line);
+  border-inline-start: 4px solid var(--tone);
+  border-radius: var(--r-md);
+  background: var(--tone-bg);
+}
+.prose .callout > :last-child { margin-bottom: 0; }
+.prose .callout p { margin-block: 6px; }
+.prose .callout-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 0 4px !important;
+  color: var(--tone);
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: .02em;
+  text-transform: uppercase;
+}
+.prose .callout-tip { --tone: var(--ok); --tone-bg: var(--ok-bg); --tone-line: var(--ok-line); }
+.prose .callout-important {
+  --tone: var(--accent); --tone-bg: var(--accent-soft); --tone-line: var(--accent-line);
+}
+.prose .callout-warning, .prose .callout-caution {
+  --tone: var(--warn); --tone-bg: var(--warn-bg); --tone-line: var(--warn-line);
+}
+
+/* The heading a "How to get this" link pointed at. */
+.prose .doc-target { animation: doc-target 2.4s var(--ease, ease) 1; border-radius: 4px; }
+@keyframes doc-target {
+  0%, 45% { background: color-mix(in srgb, var(--accent) 18%, transparent);
+    box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 18%, transparent); }
+  100% { background: transparent; box-shadow: 0 0 0 6px transparent; }
+}
+@media (prefers-reduced-motion: reduce) { .prose .doc-target { animation: none; } }

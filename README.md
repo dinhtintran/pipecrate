@@ -52,8 +52,9 @@ docker compose -f deploy/compose.yaml --env-file deploy/.env down    # stop; dat
 ```
 
 Settings (port, timezone, public address) are listed in
-[deploy/.env.example](deploy/.env.example). How to use the app is in
-[docs/user-guide.md](docs/user-guide.md).
+[deploy/.env.example](deploy/.env.example). Open **Docs** in the app or go to
+[the local documentation](http://127.0.0.1:8070/#/docs). The Markdown source is
+[docs/guide/](docs/guide/01-start.md).
 
 ## Development
 
@@ -64,7 +65,7 @@ uv sync
 uv run pytest                    # unit tests
 uv run pytest -m integration     # needs Docker: builds the image and runs real syncs
 uv run ruff check .
-cd web && npm install && npm run dev   # UI with hot reload on :5174, proxies to :8070
+cd web && npm install && npm run dev   # UI with hot reload on :5175, proxies to :8070
 ```
 
 | Path | What |

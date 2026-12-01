@@ -14,17 +14,26 @@ from pipecrate.routes.connectors import DESTINATIONS, SOURCES, discover_source
 from pipecrate.routes.runs import ACTIVE, run_view
 from pipecrate.schedule import describe, parse_schedule, upcoming
 from pipecrate.scheduler import planned
+from pipecrate.sources import SourceReadError
 
 router = APIRouter(prefix="/api", dependencies=[Depends(require("editor"))])
 MAX_TABLES = 500
 
 
-class TableOptions(BaseModel):
-    """Spreadsheet-like sources: where the header is, and how values are typed."""
+FIELD_NAME = Annotated[str, Field(pattern=r"^[A-Za-z][A-Za-z0-9_:]{0,99}$")]
 
-    startCell: str = Field(default="A1", pattern=r"^[A-Z]{1,3}[1-9][0-9]{0,6}$")
-    types: Literal["text", "auto"] = "text"
-    dates: Literal["dmy", "mdy"] = "dmy"
+
+class TableOptions(BaseModel):
+    """Per-table settings of some sources; each source lists those it takes
+    (`table_options`). Spreadsheets: startCell, types, dates. GA4: startDate, and
+    dimensions and metrics for a custom report."""
+
+    startCell: str | None = Field(default=None, pattern=r"^[A-Z]{1,3}[1-9][0-9]{0,6}$")
+    types: Literal["text", "auto"] | None = None
+    dates: Literal["dmy", "mdy"] | None = None
+    startDate: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+    dimensions: list[FIELD_NAME] | None = Field(default=None, max_length=9)
+    metrics: list[FIELD_NAME] | None = Field(default=None, max_length=10)
 
 
 class TableSync(BaseModel):
@@ -92,8 +101,9 @@ def _parse_config(raw: dict) -> dict:
         for table in config["tables"]:  # keep database tables as {name, mode, cursor}
             if not table["key"]:
                 del table["key"]
-            if table["options"] is None:
-                del table["options"]
+            options = {k: v for k, v in (table.pop("options") or {}).items() if v is not None}
+            if options:
+                table["options"] = options
         return config
     except ValidationError as exc:
         fields: dict[str, str] = {}
@@ -155,13 +165,46 @@ def _check_refs(session, body: ConnectionIn, config: dict) -> None:
                                 f"{' and '.join(labels[m] for m in kind.sync_modes)}.")
         elif keyed and any(t["mode"] == "merge" and not t.get("key") for t in tables):
             fields["tables"] = "Update by key needs the key column(s) of each table."
-        elif not keyed and any(t.get("key") or t.get("options") for t in tables):
+        elif not keyed and any(t.get("key") for t in tables):
             fields["tables"] = f"{kind.title if kind else 'This source'} reads keys from the " \
-                               "source; key and start cell are for spreadsheets."
-    if session.get(Destination, body.destinationId) is None:
+                               "source."
+        else:
+            allowed = set(getattr(kind, "table_options", ()))
+            extra = sorted({k for t in tables for k in t.get("options", {}) if k not in allowed})
+            if extra:
+                fields["tables"] = f"{kind.title if kind else 'This source'} has no table " \
+                                   f"option {', '.join(extra)}."
+    destination = session.get(Destination, body.destinationId)
+    if destination is None:
         fields["destinationId"] = "Choose a destination."
+    elif "tables" not in fields:
+        kind = DESTINATIONS.types().get(destination.type)
+        modes = getattr(kind, "sync_modes", None)
+        if modes and any(table["mode"] not in modes for table in config["tables"]):
+            fields["tables"] = f"{kind.title} supports Replace and Append."
     if fields:
         raise HTTPException(422, {"message": "Some fields need attention.", "fields": fields})
+
+
+def _check_with_source(db, vault, body: ConnectionIn, config: dict) -> None:
+    """Let a source check its tables against the provider (GA4 custom reports), outside
+    any database transaction."""
+    with db.session() as session:
+        source = session.get(Source, body.sourceId)
+        if source is None:
+            return
+        kind = SOURCES.types().get(source.type)
+        if not hasattr(kind, "check_tables"):
+            return
+        source_config = dict(source.config)
+        secret = vault.decrypt(source.secret) if source.secret else None
+    try:
+        kind.check_tables(source_config, secret, config["schema"], config["tables"])
+    except (SourceReadError, ConfigError) as exc:
+        message = str(exc) if isinstance(exc, SourceReadError) else \
+            "; ".join(exc.fields.values())
+        raise HTTPException(422, {"message": "Some fields need attention.",
+                                  "fields": {"tables": message}}) from exc
 
 
 def _check_name(session, name: str, exclude: int | None = None) -> None:
@@ -192,7 +235,10 @@ def connection_options(db: Db):
         rows = session.scalars(select(kind.model).order_by(func.lower(kind.model.name)))
         return [{"id": row.id, "name": row.name, "type": row.type,
                  "typeTitle": types[row.type].title if row.type in types else row.type,
-                 "schema": row.config.get("schema") if kind is DESTINATIONS else None}
+                 "schema": row.config.get("schema") if kind is DESTINATIONS else None,
+                 **({"supportedModes": types[row.type].sync_modes}
+                    if kind is DESTINATIONS and getattr(types.get(row.type), "sync_modes", None)
+                    else {})}
                 for row in rows]
 
     with db.session() as session:
@@ -213,12 +259,15 @@ def get_connection(connection_id: int, db: Db, settings: AppSettings):
 
 
 @router.post("/connections", status_code=201)
-def create_connection(body: ConnectionIn, db: Db, settings: AppSettings):
+def create_connection(body: ConnectionIn, db: Db, settings: AppSettings,
+                      vault: AppVault):
     config = _parse_config(body.config)
     schedule = check_schedule(body.schedule, settings)
     with db.session() as session:
         _check_refs(session, body, config)
         _check_name(session, body.name)
+    _check_with_source(db, vault, body, config)
+    with db.session() as session:
         row = Connection(name=body.name, source_id=body.sourceId,
                          destination_id=body.destinationId, config=config, schedule=schedule,
                          paused=False)
@@ -229,12 +278,16 @@ def create_connection(body: ConnectionIn, db: Db, settings: AppSettings):
 
 
 @router.put("/connections/{connection_id}")
-def update_connection(connection_id: int, body: ConnectionIn, db: Db, settings: AppSettings):
+def update_connection(connection_id: int, body: ConnectionIn, db: Db, settings: AppSettings,
+                      vault: AppVault):
     config = _parse_config(body.config)
     schedule = check_schedule(body.schedule, settings)
     with db.session() as session:
-        row = _get(session, connection_id)
+        _get(session, connection_id)
         _check_refs(session, body, config)
+    _check_with_source(db, vault, body, config)
+    with db.session() as session:
+        row = _get(session, connection_id)
         _check_name(session, body.name, exclude=row.id)
         if _active_run(session, row.id):
             raise HTTPException(409, "A run is in progress. Wait for it to finish, then save.")

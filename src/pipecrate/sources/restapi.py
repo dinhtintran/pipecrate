@@ -95,7 +95,7 @@ class RestApiSource:
         FormField("username", "Username", required=True, depends="auth", when=("Basic",)),
         FormField("token", "Token, key or password", kind="password", required=True,
                   secret=True, depends="auth", when=AUTH[1:]),
-        FormField("endpoints", "Endpoints", kind="textarea", required=True,
+        FormField("endpoints", "Endpoints", doc="rest-endpoints", kind="textarea", required=True,
                   placeholder="orders: /v1/orders\ncustomers: /v1/customers",
                   help="One per line: a table name, a colon, and the path after the base URL."),
         FormField("dataPath", "Records at", placeholder="data",

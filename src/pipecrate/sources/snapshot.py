@@ -195,6 +195,7 @@ class SnapshotSource:
     sync_modes = ("full", "merge")
     strict_rows = False
     keyed = True  # the UI offers Update by key, a start cell and typing
+    table_options = ("startCell", "types", "dates")
 
     def tabs(self, config: dict, secret: dict | None, schema: str) -> list[tuple[str, str]]:
         """(table name, tab title) of every tab the source has."""
@@ -275,9 +276,17 @@ class SnapshotSource:
             dict.fromkeys(data.columns, "text")
         formats = _date_formats(dates)
         kinds = [types[c] for c in data.columns]
+        # Key columns are never empty (ClickHouse refuses nullable sort keys, and a row
+        # without a key cannot be updated by it).
+        for position, number in ((data.columns.index(k), k) for k in key):
+            empty = next((i for i, row in enumerate(data.rows)
+                          if position >= len(row) or not row[position].strip()), None)
+            if empty is not None:
+                raise SourceReadError(f"{title}: data row {empty + 1} has no value in key "
+                                      f"column {number}. Fill it in or choose another key.")
 
         @dlt.resource(name=table["name"], primary_key=key or None, max_table_nesting=0,
-                      columns={c: {"data_type": types[c], "nullable": True}
+                      columns={c: {"data_type": types[c], "nullable": c not in key}
                                for c in data.columns})
         def records():
             if not data.rows:

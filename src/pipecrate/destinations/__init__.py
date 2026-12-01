@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 from dataclasses import asdict
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 
 from pipecrate.connectors import Check, ConfigError, Field, TestResult
 from pipecrate.settings import Settings
+
+if TYPE_CHECKING:
+    from dlt.common.destination import Destination
 
 __all__ = ["Check", "ConfigError", "DestinationType", "Field", "TestResult", "catalog",
            "registry"]
@@ -26,21 +29,32 @@ class DestinationType(Protocol):
 
     def target(self, config: dict) -> str: ...
 
+    def secrets(self, config: dict, secret: dict | None, settings: Settings) -> list[str]: ...
+
+    def dlt_target(self, config: dict, secret: dict | None,
+                   settings: Settings) -> tuple[Destination, str]: ...
+
 
 # Shown in the catalog as "coming soon"; there is no implementation behind them yet.
 UPCOMING = [
-    {"id": "bigquery", "title": "Google BigQuery", "description": "Serverless warehouse on GCP."},
-    {"id": "clickhouse", "title": "ClickHouse", "description": "Fast columnar analytics."},
-    {"id": "sqlserver", "title": "SQL Server", "description": "Microsoft SQL Server / Azure SQL."},
-    {"id": "s3", "title": "Amazon S3", "description": "Parquet files in a bucket."},
 ]
 
 
 def registry() -> dict[str, DestinationType]:
+    from pipecrate.destinations.azure import AdlsDestination, FabricDestination
+    from pipecrate.destinations.bigquery import BigQueryDestination
+    from pipecrate.destinations.clickhouse import ClickHouseDestination
+    from pipecrate.destinations.gcs import GcsDestination
     from pipecrate.destinations.lakehouse import LakehouseDestination
+    from pipecrate.destinations.mysql import MySQLDestination
     from pipecrate.destinations.postgres import PostgresDestination
+    from pipecrate.destinations.s3 import S3Destination
+    from pipecrate.destinations.sqlserver import SqlServerDestination
 
-    return {t.id: t for t in (LakehouseDestination(), PostgresDestination())}
+    return {t.id: t for t in (LakehouseDestination(), PostgresDestination(),
+                              BigQueryDestination(), ClickHouseDestination(),
+                              MySQLDestination(), SqlServerDestination(), FabricDestination(),
+                              S3Destination(), GcsDestination(), AdlsDestination())}
 
 
 def catalog(settings: Settings) -> dict:

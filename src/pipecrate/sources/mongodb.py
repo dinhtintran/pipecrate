@@ -93,7 +93,8 @@ class MongoSource:
     name_placeholder = "Shop MongoDB"
     sync_modes = ("full", "append", "merge")
     fields = (
-        FormField("uri", "Connection string", kind="password", required=True, secret=True,
+        FormField("uri", "Connection string", doc="mongodb-uri",
+                  kind="password", required=True, secret=True,
                   placeholder="mongodb+srv://reader:…@cluster0.example.mongodb.net",
                   help="A user with the read role on the database is enough."),
         FormField("database", "Database", required=True, placeholder="shop"),

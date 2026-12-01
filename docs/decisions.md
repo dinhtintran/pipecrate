@@ -286,7 +286,7 @@ Verify credential renewal for sources with expiring tokens.
   [Shopify client credentials](https://shopify.dev/docs/apps/build/authentication-authorization/client-credentials-grant)
 - HubSpot Service Keys are the setup path for new internal data integrations.
   [HubSpot Service Keys](https://developers.hubspot.com/blog/hubspot-service-keys-the-right-api-credential-for-data-integrations)
-- BigQuery, ClickHouse, S3 and SQL Server remain planned as destinations.
+- BigQuery, Amazon S3, Google Cloud Storage, Azure Data Lake Storage, Microsoft Fabric Lakehouse, ClickHouse, MySQL/MariaDB and SQL Server are available as destinations (D-031 to D-033).
 
 ## D-020: Schedules, cancelling and failure notifications (Accepted, 2026-11-25)
 
@@ -671,10 +671,16 @@ The first batch that can be verified end to end without a provider account.
 
 ## D-030: Google Analytics 4 reports (Accepted, 2026-11-30)
 
-**Setup, like Google Sheets (D-028):**
-- The source holds the customer's service account key and the first day to load.
-- A connection names the GA4 property by its numeric ID (the connection's schema). Each
-  table is a ready-made daily report of the Analytics Data API (`runReport`):
+**Setup:**
+- The source holds only the customer's service account key. Elton signs in with Google
+  OAuth instead; a self-hosted install would need its own Google-verified OAuth app (or
+  7-day tokens in testing mode), so OAuth can come later as an option for Workspace
+  customers ("Internal" apps).
+- A connection chooses the GA4 property from the ones the service account can read (Admin
+  API `accountSummaries`; when that API is off, the numeric ID is typed in). It is stored
+  as the connection's schema.
+- Per report, the connection sets the first day to load (default: the last 365 days).
+- Tables are ready-made daily reports of the Analytics Data API (`runReport`):
 
 | Table | Dimensions (the key) | Metrics |
 |---|---|---|
@@ -696,9 +702,111 @@ The first batch that can be verified end to end without a provider account.
   `bigint`; rates, durations and revenue are `double`.
 - Calls go straight to the REST API with google-auth: no new dependency.
 
+**Custom reports:** a table name, up to 8 dimensions besides `date` and 1 to 10 metrics,
+chosen from the property's own fields (`metadata`, including custom dimensions). Saving the
+connection asks GA4 (`checkCompatibility`) whether they can be reported together, so a bad
+combination fails at setup, not at the first run. Their metrics are typed from GA4's
+answer (whole numbers as `bigint`).
+
+Table options are now declared per source (`table_options`): spreadsheets take startCell,
+types and dates; GA4 takes startDate, dimensions and metrics. Others are refused.
+
 **Still a preview**, offered with Google Sheets behind `PIPECRATE_GOOGLE_SHEETS_ENABLED`,
-until verified with a real property. Custom reports (choosing dimensions and metrics) can
-come later.
+until verified with a real property.
+
+## D-031: ClickHouse and MySQL/MariaDB destinations (Accepted, 2026-12-01)
+
+Both open source, common with customers, and loaded through dlt (no code of our own on
+the load path). Verified end to end against real servers in containers.
+
+**ClickHouse** (`dlt[clickhouse]`):
+- Self-hosted or ClickHouse Cloud; TLS on by default (ports 9440 native, 8443 HTTP). dlt
+  runs statements over the native protocol and inserts over HTTP: both ports are needed.
+- Tables land directly in the chosen database: dlt's dataset is left empty, so there is no
+  `dataset___table` prefix. Staging tables are `_staging__<table>` in the same database.
+- MergeTree ordered by the primary key; Upsert is dlt's delete-insert with lightweight
+  deletes. A sort key cannot be nullable, so key columns are declared NOT NULL and
+  spreadsheets refuse rows with an empty key cell (with the row number).
+- Test: sign in over HTTP, create and drop a Memory table, then reach the native port.
+
+**MySQL 8 / MariaDB 10.6+** (dlt's SQLAlchemy destination with PyMySQL, already used by
+the MySQL source):
+- A MySQL schema is a database: tables land in the chosen one, and Upsert stages rows in a
+  second database (default `<database>_staging`). Both are created by the customer, as
+  for BigQuery datasets; the user needs all privileges on both.
+- TLS `require` by default, without certificate verification (no CA configured), as for
+  the MySQL source.
+- Test: create and drop a small table in both databases (proves they exist and are
+  writable).
+
+Both support Replace, Append and Upsert.
+
+## D-032: SQL Server as a destination, through pymssql (Accepted, 2026-12-01)
+
+- dlt's own `mssql` destination needs Microsoft's ODBC Driver 18: proprietary, installed
+  under its EULA, and it would ship inside the PipeCrate image. Instead, SQL Server 2016+
+  and Azure SQL load through dlt's SQLAlchemy destination with pymssql (FreeTDS, LGPL-2.1),
+  the driver the SQL Server source already uses. Chosen by the user on 2026-12-01.
+- Tables land in a schema of the chosen database (default `raw`); Upsert stages rows in
+  `<schema>_staging` of the same database. Text is `nvarchar(max)`, so Vietnamese text is
+  kept. Encryption: disable, request or require (default; Azure SQL needs it), without
+  certificate verification, as for the source.
+- Test (read-only): sign in, then `HAS_PERMS_BY_NAME` for CREATE TABLE and, per schema,
+  ALTER on it or CREATE SCHEMA when it does not exist yet.
+- **Tests:** the user accepted the SQL Server Developer EULA for test containers only
+  (`ACCEPT_EULA=Y` in `tests/integration/test_sqlserver.py`); the image is never shipped.
+  The test also verifies the SQL Server source (D-029) against a real server for the first
+  time: incremental Upsert into the lakehouse and into SQL Server, Vietnamese text and
+  decimals included. On Apple silicon the image runs under amd64 emulation.
+
+## D-033: Google Cloud Storage, Azure Data Lake Storage and Fabric Lakehouse (Accepted, 2026-12-01)
+
+All three go through dlt's filesystem destination, with open-source libraries only
+(`gcsfs`, `adlfs`, `azure-identity`, `deltalake`/delta-rs).
+
+- **Google Cloud Storage:** Parquet, Replace and Append, like S3. The service account key
+  of the Google sources; the project comes from the key's address
+  (`name@project.iam.gserviceaccount.com`). Test: list the folder (Storage JSON API through
+  `sources/google.py`, with its timeouts and response cap).
+- **Azure Data Lake Storage Gen2 / Blob:** Parquet, Replace and Append. Account key or an
+  Entra ID service principal (Storage Blob Data Contributor). Switching sign-in drops the
+  other secret. Test: list one blob under the folder.
+- **Microsoft Fabric Lakehouse:** Delta tables (`table_format = "delta"`, passed by the
+  worker) written to `abfss://<workspace>@onelake.dfs.fabric.microsoft.com/<lakehouse>/
+  Tables/<schema>/`, where Fabric registers them as Lakehouse tables. Replace, Append and
+  Upsert (Delta merge on the primary key). Service principal only (Fabric has no keys);
+  files through OneLake's Blob endpoint (adlfs), Delta through delta-rs. dlt's state lives
+  in `_dlt_*` folders next to the tables, which Fabric shows as Unidentified.
+- **Not done:** the Fabric Warehouse and Azure Synapse. dlt loads them through
+  Microsoft's ODBC driver (see D-032), and `pymssql` cannot sign in with Entra ID.
+
+**Verified:** ADLS against Azurite (sign-in, wrong key, missing container, Replace and
+Append); Delta Replace and Upsert on local storage; Fabric settings up to Entra ID sign-in
+(a wrong tenant is reported as such). Not yet verified against real GCS, Azure or Fabric
+accounts: the user will check with theirs (GCS with the existing service account; Fabric
+with a trial capacity and a service principal).
+
+## D-034: The guide beside the form, and errors that name the step (Accepted, 2026-12-01)
+
+**Context:** people setting up GA4 got one message for two causes ("share the property, and
+enable the API"), and had to switch between the Docs page and the form.
+
+**Decision:**
+- The guide lives in `docs/guide/*.md`, joined in name order; `## ` is a chapter, `### ` a
+  section. Headings may name their anchor with `{#id}`. Connector sections are
+  `{#source-<type>}`, `{#destination-<type>}` and `{#channel-<type>}`; a form field's
+  `doc` names the heading that explains how to get its value. A test checks that every
+  connector, field `doc` and guide link has its heading.
+- **Setup guide** on source, destination, notification and connection forms opens that
+  section in a panel to the right of the page (non-modal; the page narrows, or the panel
+  overlays below 1100 px). Links inside it open in the panel, with Back. The panel and the
+  Markdown renderer load on first use.
+- GitHub-style alerts (`> [!IMPORTANT]`, `[!WARNING]`, `[!TIP]`, `[!NOTE]`) render as
+  coloured callouts for the steps people miss.
+- Google errors: a 403 whose ErrorInfo reason is `SERVICE_DISABLED` names the API and the
+  key's project, with a link to enable it; only the service name is read from Google's
+  response. The GA4 test lists the properties shared with the key and reads one report, so
+  a missing share or a turned-off API shows when the source is saved.
 
 ## Open risks and questions
 

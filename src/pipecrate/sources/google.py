@@ -11,13 +11,24 @@ safety for every Google source:
 from __future__ import annotations
 
 import json
+import re
 
 from pipecrate.connectors import Check, ConfigError, TestResult
 from pipecrate.sources import SourceReadError
 
 KEY_LIMIT = 16 * 1024
 RESPONSE_LIMIT = 5 * 1024 * 1024
+ERROR_LIMIT = 64 * 1024
 TOKEN_URL = "https://oauth2.googleapis.com/token"
+SERVICE_RE = re.compile(r"^[a-z0-9-]+(\.[a-z0-9-]+)*\.googleapis\.com$")
+API_TITLES = {
+    "analyticsdata.googleapis.com": "Google Analytics Data API",
+    "analyticsadmin.googleapis.com": "Google Analytics Admin API",
+    "sheets.googleapis.com": "Google Sheets API",
+    "storage.googleapis.com": "Cloud Storage API",
+    "storage-api.googleapis.com": "Cloud Storage API",
+    "bigquery.googleapis.com": "BigQuery API",
+}
 
 
 def credentials(key: dict, scope: str):
@@ -96,7 +107,10 @@ def call(method: str, url: str, key: dict, scope: str, *, what: str, denied: str
                 raise SourceReadError(f"Google refused the request for {what}. Check the "
                                       "names and settings.")
             if response.status_code in (403, 404):
-                raise SourceReadError(denied.format(email=key.get("client_email", "")))
+                email = key.get("client_email", "")
+                off = disabled_api(response) if response.status_code == 403 else None
+                raise SourceReadError(enable_message(off, email) if off
+                                      else denied.format(email=email))
             if response.status_code == 429:
                 raise SourceReadError("Google is rate limiting requests. Retry later.")
             if response.status_code != 200:
@@ -117,3 +131,39 @@ def call(method: str, url: str, key: dict, scope: str, *, what: str, denied: str
         raise SourceReadError("Could not reach Google. Check the network and retry.") from None
     except (json.JSONDecodeError, UnicodeDecodeError):
         raise SourceReadError("Google returned an invalid response.") from None
+
+
+def project_of(email: str) -> str:
+    """name@my-project.iam.gserviceaccount.com -> my-project."""
+    domain = email.partition("@")[2]
+    suffix = ".iam.gserviceaccount.com"
+    return domain.removesuffix(suffix) if domain.endswith(suffix) else ""
+
+
+def disabled_api(response) -> str | None:
+    """The API (such as analyticsdata.googleapis.com) when Google refused a request because
+    it is turned off in the key's project. Only that name is taken from the response."""
+    try:
+        error = json.loads(response.raw.read(ERROR_LIMIT, decode_content=True)).get("error")
+    except (ValueError, AttributeError, OSError):
+        return None
+    if not isinstance(error, dict):
+        return None
+    for detail in error.get("details") or []:
+        if isinstance(detail, dict) and detail.get("reason") == "SERVICE_DISABLED":
+            service = (detail.get("metadata") or {}).get("service", "")
+            if isinstance(service, str) and SERVICE_RE.match(service):
+                return service
+    reasons = [e.get("reason") for e in error.get("errors") or [] if isinstance(e, dict)]
+    return "the API" if "accessNotConfigured" in reasons else None
+
+
+def enable_message(service: str, email: str) -> str:
+    project = project_of(email)
+    title = API_TITLES.get(service, service)
+    if not (project and SERVICE_RE.match(service)):
+        return (f"The {title} is turned off in the key's Google Cloud project. Enable it in "
+                "APIs & Services, wait a minute, then retry.")
+    return (f"The {title} is turned off in Google Cloud project {project}. Open "
+            f"https://console.cloud.google.com/apis/library/{service}?project={project}, "
+            "press Enable, wait a minute, then retry.")

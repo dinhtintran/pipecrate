@@ -39,8 +39,8 @@ def spreadsheet_id(text: str | None) -> str:
 
 def _get(url: str, params: dict, key: dict, what: str) -> dict:
     return google.call("GET", url, key, READ_SCOPE, what=what, params=params, denied=(
-        "Check that the Sheets API is enabled and the spreadsheet is shared with {email} "
-        "as Viewer."))
+        "Share the spreadsheet with {email} as Viewer (Share in Google Sheets), and check "
+        "the link."))
 
 
 def _text(cell) -> str:
@@ -63,7 +63,8 @@ class SheetsSource(SnapshotSource):
         "label": "Google Sheet URL", "placeholder": "https://docs.google.com/spreadsheets/d/…/edit",
         "help": "Paste the spreadsheet's link. Each tab becomes a table.", "action": "Load tabs"}
     fields = (
-        Field("credentials", "Service account key (JSON)", kind="file", required=True,
+        Field("credentials", "Service account key (JSON)", doc="google-key",
+              kind="file", required=True,
               secret=True, accept=".json,application/json", max_bytes=KEY_LIMIT, paste=True,
               help="From Google Cloud: IAM, Service accounts, Keys, Add key, JSON. Enable the "
                    "Google Sheets API in the same project."),
