@@ -3,6 +3,8 @@ name = "pipecrate"
 version = "0.1.0"
 description = "A self-hosted data platform built only on open-source components."
 readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.115,<1",

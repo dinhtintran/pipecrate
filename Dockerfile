@@ -13,7 +13,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 \
     RUNTIME__DLTHUB_TELEMETRY=false
 RUN useradd --create-home --uid 10001 pipecrate
 WORKDIR /app
-COPY pyproject.toml README.md ./
+COPY pyproject.toml README.md LICENSE ./
 COPY src ./src
 RUN pip install . && rm -rf src
 COPY --from=web /web/dist /app/web

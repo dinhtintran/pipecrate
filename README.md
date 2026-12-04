@@ -79,4 +79,4 @@ cd web && npm install && npm run dev   # UI with hot reload on :5175, proxies to
 The earlier project generator ("factory") and its wizard were removed (D-021). They are
 kept in Git under the tag `factory-final-m4`.
 
-License: to be decided (see docs/decisions.md).
+License: [Apache-2.0](LICENSE).

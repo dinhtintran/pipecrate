@@ -808,11 +808,16 @@ enable the API"), and had to switch between the Docs page and the form.
   response. The GA4 test lists the properties shared with the key and reads one report, so
   a missing share or a turned-off API shows when the source is saved.
 
+## D-035: Apache-2.0 license (Accepted, 2026-12-04)
+
+PipeCrate is released under the Apache License 2.0 (`LICENSE` at the repository root),
+an OSI-approved license with an explicit patent grant. Connector logos stay the property
+of their owners and are used only to name the service.
+
 ## Open risks and questions
 
 | Topic | Status / next action |
 |---|---|
-| License | Not chosen. Needed before a public release. |
 | Lakehouse access | Lakekeeper and Trino run without authentication on the internal network. Add access control before exposing either (F2 and later). |
 | pyiceberg upsert | Revisit dlt's native Iceberg merge when pyiceberg handles added columns; Trino MERGE works meanwhile (D-022). |
 | Notebook isolation | Kernels share one container and Unix user (D-024). Per-user containers or separate users if notebooks open up to less trusted people. |
