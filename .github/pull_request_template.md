@@ -1,6 +1,8 @@
 ## What changes
 
-<!-- One or two sentences: what and why. Link the issue if there is one. -->
+<!-- One or two sentences: what and why. -->
+
+Closes #
 
 ## How it was checked
 

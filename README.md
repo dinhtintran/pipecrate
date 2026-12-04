@@ -119,6 +119,21 @@ install script first.
 | `tests/app/`, `tests/integration/` | Unit tests; Docker tests against `deploy/compose.yaml` |
 | `docs/` | Architecture and roadmap, decisions, user guide |
 
+### Planning work
+
+Work is tracked as GitHub issues on the
+[PipeCrate project board](https://github.com/users/dinhtintran/projects/1)
+(Todo → In progress → In review → Done).
+
+- **New work:** open an issue with the *Bug*, *Feature* or *Task* form; it lands on the
+  board in Todo. Add an `area:…` label; set *Priority* (P0 urgent … P3 low) and *Size*
+  (XS … XL) on the board.
+- **Taking it:** assign yourself and move the card to *In progress*, then branch from
+  `dev` as below.
+- **Finishing it:** write `Closes #<issue>` in the pull request. Merging it closes the
+  issue and moves the card to *Done*.
+- `blocked` marks an issue waiting on something else; say what in a comment.
+
 ### Branches and pull requests
 
 ```
