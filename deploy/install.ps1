@@ -22,7 +22,9 @@ param([switch]$NoStart)
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 2.0
-Set-Location -LiteralPath $PSScriptRoot
+# Paths are built from the script's folder: the script must not change the folder of the
+# PowerShell window it runs in.
+$EnvFile = Join-Path $PSScriptRoot '.env'
 
 $Utf8 = New-Object System.Text.UTF8Encoding($false) # Compose does not accept a BOM
 $Alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'
@@ -98,9 +100,9 @@ if (-not $NoStart) {
 }
 
 # -- Settings -------------------------------------------------------------------------
-if (-not (Test-Path -LiteralPath '.env')) {
+if (-not (Test-Path -LiteralPath $EnvFile)) {
   Write-Lines '.env' @(Read-Lines '.env.example' | ForEach-Object { Get-Filled $_ })
-  Protect-File (Join-Path $PSScriptRoot '.env')
+  Protect-File $EnvFile
   Write-Host 'Created deploy\.env with generated passwords. Do not commit it.'
 } else {
   $present = @{}
@@ -128,9 +130,10 @@ if ($NoStart) {
 }
 
 # -- Start ----------------------------------------------------------------------------
-$files = @('-f', 'compose.yaml')
-if (Test-Path -LiteralPath 'compose.override.yaml') { $files += @('-f', 'compose.override.yaml') }
-$code = Invoke-Native { docker compose --env-file .env @files up -d --build --wait }
+$files = @('-f', (Join-Path $PSScriptRoot 'compose.yaml'))
+$override = Join-Path $PSScriptRoot 'compose.override.yaml'
+if (Test-Path -LiteralPath $override) { $files += @('-f', $override) }
+$code = Invoke-Native { docker compose --env-file $EnvFile @files up -d --build --wait }
 if ($code -ne 0) {
   throw "Docker Compose could not start PipeCrate (exit code $code). See the messages above; 'docker compose -f deploy/compose.yaml --env-file deploy/.env logs' shows more."
 }

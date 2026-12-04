@@ -117,7 +117,9 @@ jobs:
         run: |
           $before = Select-String -Path deploy/.env -Pattern "^POSTGRES_PASSWORD=" | ForEach-Object Line
           Add-Content deploy/.env.example "CI_NEW_SETTING=__GENERATE__"
+          $here = (Get-Location).Path
           ./deploy/install.ps1 -NoStart
+          if ((Get-Location).Path -ne $here) { throw "install.ps1 changed the current folder" }
           $after = Select-String -Path deploy/.env -Pattern "^POSTGRES_PASSWORD=" | ForEach-Object Line
           if ($before -ne $after) { throw "an existing password changed" }
           if (-not (Select-String -Path deploy/.env -Pattern "^CI_NEW_SETTING=[A-Za-z0-9]{32}$" -Quiet)) {
