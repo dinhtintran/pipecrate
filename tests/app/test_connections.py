@@ -167,6 +167,8 @@ def test_runner_recovery_fails_interrupted_runs(setup):
 
 # -- worker ---------------------------------------------------------------------------
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows reports a closed local port as a "
+                    "timeout, not a refused connection; the platform itself runs on Linux")
 def test_worker_records_a_clear_failure(setup, monkeypatch):
     client, db, settings, source, dest = setup
     with socket.socket() as s:

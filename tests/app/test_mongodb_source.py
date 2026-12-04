@@ -6,6 +6,7 @@ import datetime as dt
 import os
 import tempfile
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
 from bson import Decimal128, ObjectId
@@ -138,7 +139,7 @@ def test_incremental_runs_push_the_cursor_into_the_query(monkeypatch):
                     incremental=dlt.sources.incremental("updated_at"), write_disposition="append")
                 pipeline = dlt.pipeline(
                     pipeline_name="mongo_test", pipelines_dir=f"{tmp}/p", dataset_name="d",
-                    destination=dlt.destinations.filesystem(bucket_url=f"file://{tmp}/out"))
+                    destination=dlt.destinations.filesystem(bucket_url=Path(tmp, "out").as_uri()))
                 # Like the worker: a schema of its own (it must not undo the nesting setting).
                 pipeline.run(source, loader_file_format="jsonl", schema=dlt.Schema("mongo_test"))
                 row_counts = pipeline.last_trace.last_normalize_info.row_counts

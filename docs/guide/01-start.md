@@ -19,6 +19,10 @@ From the repository root, install or start the platform with Docker Compose.
 ./deploy/install.sh
 ```
 
+On Windows, run `powershell -ExecutionPolicy Bypass -File deploy\install.ps1` in PowerShell
+instead (Docker Desktop with the WSL 2 engine and Linux containers). The repository's
+README lists what each system needs and what to do when the install stops.
+
 Open `http://127.0.0.1:8070`. This port serves the interface and the API. If you changed
 `PIPECRATE_PORT`, use that port.
 

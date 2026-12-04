@@ -52,7 +52,7 @@ place. Rules:
 | `src/pipecrate/kernels.py`, `routes/notebooks.py` | Notebooks: saving, running cells, Python sessions, `sql()` for kernels |
 | `src/pipecrate/lakehouse.py` | Catalog setup, dlt's Iceberg destination, Trino client and the upsert MERGE |
 | `web/` | React + Vite UI |
-| `deploy/` | `compose.yaml` (the whole platform), `.env.example`, `install.sh`; `notebooks/` is the kernel image |
+| `deploy/` | `compose.yaml` (the whole platform), `.env.example`, `install.sh` and `install.ps1` (Windows); `notebooks/` is the kernel image |
 | `tests/app/`, `tests/integration/` | Unit tests; Docker tests that run `deploy/compose.yaml` |
 
 ## 4. Security model

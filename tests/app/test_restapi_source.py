@@ -7,6 +7,7 @@ import os
 import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
@@ -129,7 +130,7 @@ def test_runs_read_every_page(api):
             source.resources[table["name"]].apply_hints(**_hints(table, "", lakehouse=False))
         pipeline = dlt.pipeline(pipeline_name="rest_test", pipelines_dir=f"{tmp}/p",
                                 dataset_name="d", destination=dlt.destinations.filesystem(
-                                    bucket_url=f"file://{tmp}/out"))
+                                    bucket_url=Path(tmp, "out").as_uri()))
         pipeline.run(source, loader_file_format="jsonl", schema=dlt.Schema("rest_test"))
         counts = pipeline.last_trace.last_normalize_info.row_counts
         assert (counts["orders"], counts["customers"]) == (3, 2)

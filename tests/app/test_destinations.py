@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import socket
+import sys
 
 import pytest
 from fastapi.testclient import TestClient
@@ -193,6 +194,8 @@ def test_destinations_require_sign_in(tmp_path, tested):
 
 # -- the real PostgreSQL test against an unreachable server ---------------------------
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows reports a closed local port as a "
+                    "timeout, not a refused connection; the platform itself runs on Linux")
 def test_real_test_explains_a_refused_connection():
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))

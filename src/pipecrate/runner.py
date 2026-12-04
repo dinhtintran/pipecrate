@@ -51,10 +51,20 @@ def default_launcher(run_id: int, log_path: Path) -> subprocess.Popen:
                                 env=os.environ.copy(), start_new_session=True)
 
 
+# The platform runs on Linux. Windows (where developers may run the tests) has neither
+# SIGKILL nor process groups: there, stopping and killing both end the worker process.
+KILL = getattr(signal, "SIGKILL", signal.SIGTERM)
+
+
 def default_kill(process: subprocess.Popen, sig: int) -> None:
     """Signal the worker and anything it started (it leads its own process group)."""
     with contextlib.suppress(ProcessLookupError):
-        os.killpg(process.pid, sig)
+        if hasattr(os, "killpg"):
+            os.killpg(process.pid, sig)
+        elif sig == KILL:
+            process.kill()
+        else:
+            process.terminate()
 
 
 @dataclass
@@ -130,7 +140,7 @@ class Runner:
                     self._chain(run_id)
                 elif active.kill_at is not None and time.monotonic() >= active.kill_at:
                     log.warning("run %s ignored SIGTERM; killing it", run_id)
-                    self._kill(active.process, signal.SIGKILL)
+                    self._kill(active.process, KILL)
                     active.kill_at = time.monotonic() + KILL_GRACE
             while len(self._active) < self.max_parallel:
                 run_id = self._claim()
