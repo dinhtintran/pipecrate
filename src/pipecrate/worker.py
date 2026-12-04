@@ -11,6 +11,8 @@ Each connection is its own dlt pipeline (`pipecrate_connection_<id>`) with its o
 in the destination dataset, so connections sharing a schema never touch each other's
 tables. dlt keeps incremental cursors in the destination, so no local state is needed.
 
+After a run writes lakehouse tables, it compacts and expires them (maintenance.py).
+
 Cancelling: the API marks the run cancelled, then the runner sends SIGTERM. The worker turns
 it into the `Cancelled` exception so temporary files and connections are cleaned up, and
 never overwrites the cancelled status.
@@ -149,6 +151,13 @@ def _execute_transformation(run_id: int, name: str, plan: transform.Plan, settin
         log.debug("".join(traceback.format_exception(exc)))
         _finish(db, run_id, "failed", error=detail)
         return "failed"
+    try:
+        from pipecrate.maintenance import tidy_tables
+
+        tidy_tables(settings.lakehouse, plan.schema, [plan.table])
+    except Cancelled:
+        log.warning("Run cancelled during table upkeep; the new data was already written.")
+        return "cancelled"
     _finish(db, run_id, "succeeded", rows=rows, tables={target: rows})
     return "succeeded"
 
@@ -194,6 +203,7 @@ def _load(plan: dict, src_type, dst_type, settings: Settings) -> dict[str, int]:
             if lake is not None:
                 counts = _merge_into_lakehouse(lake, pipeline.default_schema, dataset, tables,
                                                prefix, counts, plan["full_reload"])
+                _upkeep(lake, dataset, pipeline.default_schema.naming, tables, prefix)
     loaded = {f"{prefix}{t['name']}": 0 for t in tables}  # unchanged tables show 0
     loaded.update({t: n for t, n in counts.items() if not t.startswith("_dlt")})
     return loaded
@@ -247,6 +257,20 @@ def _merge_into_lakehouse(lake, schema, dataset: str, tables: list[dict], prefix
         counts.pop(staging, None)
         counts[target] = merged
     return counts
+
+
+def _upkeep(lake, dataset: str, naming, tables: list[dict], prefix: str) -> None:
+    """Compact and expire the lakehouse tables this run wrote (maintenance.py)."""
+    from pipecrate.lakehouse import staging_table
+    from pipecrate.maintenance import tidy_tables
+
+    written = []
+    for table in tables:
+        name = f"{prefix}{table['name']}"
+        written.append(naming.normalize_table_identifier(name))
+        if table["mode"] == "merge":  # emptied after every merge: it gains snapshots too
+            written.append(naming.normalize_table_identifier(staging_table(name)))
+    tidy_tables(lake, dataset, written)
 
 
 def _root_message(exc: BaseException) -> str:
