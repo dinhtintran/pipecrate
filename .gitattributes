@@ -1,0 +1,14 @@
+# Every text file is stored and checked out with LF line endings, on every system.
+# Without this, Git for Windows checks files out with CRLF, and then bash scripts,
+# deploy/.env.example and the shell commands inside deploy/compose.yaml break in Linux
+# containers ("$'\r': command not found").
+* text=auto eol=lf
+
+# PowerShell runs scripts with either ending; CRLF keeps them friendly to Windows editors.
+*.ps1 text eol=crlf
+
+*.png binary
+*.jpg binary
+*.ico binary
+*.woff binary
+*.woff2 binary

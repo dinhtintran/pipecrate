@@ -5,6 +5,7 @@ from __future__ import annotations
 import datetime as dt
 import os
 import tempfile
+from pathlib import Path
 
 import pytest
 
@@ -100,7 +101,7 @@ def test_runs_type_values_and_key_the_table():
         source.resources["thang_11"].apply_hints(**{**hints, "write_disposition": "append"})
         pipeline = dlt.pipeline(pipeline_name="sheet_test", pipelines_dir=f"{tmp}/p",
                                 dataset_name="d", destination=dlt.destinations.filesystem(
-                                    bucket_url=f"file://{tmp}/out"))
+                                    bucket_url=Path(tmp, "out").as_uri()))
         pipeline.run(source, loader_file_format="jsonl", schema=dlt.Schema("sheet_test"))
         columns = pipeline.default_schema.get_table("thang_11")["columns"]
         assert columns["ma"]["primary_key"] and columns["so_tien"]["data_type"] == "double"

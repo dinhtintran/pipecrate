@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 import pytest
 from sqlalchemy import select
 
+from pipecrate import runner as runner_module
 from pipecrate import scheduler
 from pipecrate.connectors import ConfigError
 from pipecrate.db import Connection, Run, utcnow
@@ -215,7 +216,7 @@ def test_cancel_a_running_run_signals_then_kills(setup, tmp_path, monkeypatch):
         runner._active[run_id].kill_at = 10.0
     clock[0] = 11.0
     runner.tick()  # still alive after the grace period
-    assert signals == [signal.SIGTERM, signal.SIGKILL]
+    assert signals == [signal.SIGTERM, runner_module.KILL]
 
     process.code = -9
     runner.tick()
