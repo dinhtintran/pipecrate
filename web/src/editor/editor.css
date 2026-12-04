@@ -1,0 +1,71 @@
+/* The code editor (CodeMirror) and the toolbar and status bar around it. Syntax colours are
+   variables so light and dark mode each get their own, checked against their surface. */
+:root {
+  --editor-bg: var(--surface); --editor-gutter: var(--surface-2);
+  --editor-active-line: color-mix(in srgb, var(--accent) 4%, transparent);
+  --editor-selection: color-mix(in srgb, var(--accent) 20%, transparent);
+  --editor-match: color-mix(in srgb, var(--accent) 11%, transparent);
+  --code-keyword: #1d4fd7; --code-string: #0b7a48; --code-number: #b45309;
+  --code-comment: #737c8b; --code-function: #8a3fb8; --code-type: #0e7490;
+  --code-definition: var(--text); --code-property: var(--text); --code-special: #b45309;
+  --code-operator: #4b5563; --code-punctuation: #6b7280;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --editor-bg: #12151a; --editor-gutter: #14181e;
+    --code-keyword: #7fa9ff; --code-string: #72d49e; --code-number: #f2b46d;
+    --code-comment: #7a8496; --code-function: #d4a8ff; --code-type: #62d0e0;
+    --code-special: #f2b46d; --code-operator: #aab2bf; --code-punctuation: #8a93a3;
+  }
+}
+
+.code-editor { position: relative; min-width: 0; background: var(--editor-bg); }
+.code-editor .cm-editor { height: 100%; }
+.code-editor.fill { height: 100%; }
+.code-editor.fill .cm-scroller { overflow: auto; }
+.code-editor.auto .cm-scroller { max-height: min(62vh, 40rem); overflow: auto; }
+.code-editor.auto .cm-content { min-height: calc(3 * 1.65em + 20px); }
+.code-editor-loading pre {
+  margin: 0; padding: 10px 14px 10px 61px; font: 13px/1.65 var(--mono); color: var(--text);
+  white-space: pre-wrap; overflow: hidden; height: 100%;
+  background: linear-gradient(90deg, var(--editor-gutter) 47px, var(--border) 47px 48px,
+    transparent 48px);
+}
+
+/* The SQL statement under the cursor, when there are several. */
+.code-editor .cm-statement { background: color-mix(in srgb, var(--accent) 5%, transparent);
+  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--accent) 55%, transparent); }
+.code-editor .cm-run-gutter { width: 18px; background: var(--editor-gutter); }
+.code-editor .cm-run-gutter .cm-gutterElement { display: grid; place-items: center;
+  cursor: pointer; }
+.cm-run-marker { width: 9px; height: 10px; background: var(--ok);
+  clip-path: polygon(0 0, 100% 50%, 0 100%); transition: transform .12s var(--ease); }
+.cm-run-gutter .cm-gutterElement:hover .cm-run-marker { transform: scale(1.25); }
+
+/* Toolbar above an editor and status bar below it. */
+.editor-toolbar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  min-height: 48px; padding: 8px 10px; border-bottom: 1px solid var(--border);
+  background: var(--surface); }
+.editor-toolbar .sep { width: 1px; align-self: stretch; margin: 4px 4px; background: var(--border); }
+.editor-toolbar select { height: 30px; width: auto; min-width: 0; font-size: 12.5px; }
+.editor-toolbar button { height: 30px; font-size: 13px; padding: 0 10px; }
+.editor-toolbar button.ghost { color: var(--text-2); }
+.editor-toolbar .field-inline { display: inline-flex; flex-direction: row; align-items: center; gap: 6px;
+  color: var(--muted); font-size: 12.5px; }
+.run-btn { min-width: 84px; padding-right: 8px !important; }
+.run-btn kbd { margin-left: 4px; }
+kbd { display: inline-flex; align-items: center; height: 18px; padding: 0 5px;
+  border-radius: 4px; font: 500 10.5px/1 var(--sans); letter-spacing: .02em;
+  color: inherit; background: color-mix(in srgb, currentColor 12%, transparent);
+  border: 1px solid color-mix(in srgb, currentColor 18%, transparent); }
+.editor-status { display: flex; align-items: center; gap: 14px; min-height: 28px;
+  padding: 0 12px; border-top: 1px solid var(--border); background: var(--surface-2);
+  color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums;
+  border-radius: 0 0 var(--radius) var(--radius); }
+.editor-status > span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.editor-status .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--faint); }
+.editor-status .dot.ok { background: var(--ok); }
+.editor-status .dot.warn { background: var(--warn); }
+.code-view { margin: 10px 0; border: 1px solid var(--border); border-radius: var(--r-md);
+  overflow: hidden; }
+.code-view .code-editor.auto .cm-content { min-height: 0; }

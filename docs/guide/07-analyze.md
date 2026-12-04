@@ -2,18 +2,29 @@
 
 The **SQL** page queries the lakehouse with Trino's SQL dialect.
 
-- **Tables:** the left side lists schemas, tables and columns.
-  - **Preview** shows a table's first 100 rows.
+- **Explorer:** the left side lists schemas, tables and columns. A tag before each column
+  shows its kind (`123` numbers, `abc` text, `date` dates and times).
+  - Point at a table: the eye shows its first 100 rows, **+** inserts its name.
   - Clicking a column inserts its name into the query.
   - Staging and bookkeeping tables are hidden.
+- **Editor:** SQL is coloured as you type, with line numbers.
+  - Table and column names are suggested as you type (after `raw.`, the tables of `raw`).
+    Tab or Enter accepts a suggestion.
+  - **Format** (Shift+Alt+F, ⇧⌥F on a Mac) lays out the SQL, or only the selected text,
+    with keywords in capitals.
+  - Ctrl+/ (⌘+/) comments lines out; Ctrl+F (⌘+F) searches.
+  - Drag the bar under the editor to make it taller or shorter.
 - **Run:** press **Run**, or Ctrl+Enter (⌘+Enter on a Mac).
+  - When the editor holds several statements separated by `;`, the one under the cursor
+    is tinted, and only that one runs. The green arrow beside it runs it too.
   - When text is selected, only the selection runs.
-  - **Default schema** lets you write `shop_orders` instead of `raw.shop_orders`.
+  - **Schema** lets you write `shop_orders` instead of `raw.shop_orders`.
 - **Results:**
   - At most 1,000 rows are shown. Add a `LIMIT` or a filter to see other rows.
   - A query stops after 5 minutes.
-  - **Download CSV** saves the rows shown.
-- **Errors** show the line and column, and the cursor jumps there.
+  - **CSV** saves the rows shown.
+- **Errors** show the line and column in the editor, and the cursor jumps there; **Show in
+  the editor** goes back to it.
 - **Saved queries:**
   - **Save…** names the query.
   - Open saved queries from the list at the top. Each has its own address
@@ -35,10 +46,15 @@ under it.
 - **New notebook** on the **Notebooks** page creates one and opens it. Click the name to
   rename it. Changes are saved automatically ("All changes saved" at the top).
 - **Cells:**
-  - **+ SQL** and **+ Python** under a cell add a new one there. The arrows move a cell;
-    ✕ deletes it (**Undo** brings it back).
-  - **Run**, or Ctrl+Enter (⌘+Enter), runs a cell. Shift+Enter runs it and moves to the
-    next one. **Run all** runs every cell from the top and stops at the first error.
+  - **+ SQL** and **+ Python** in the toolbar add a cell at the end; point between two
+    cells to add one there. Point at a cell for its tools: format, move up or down, and
+    delete (**Undo** brings it back).
+  - The round button beside a cell, or Ctrl+Enter (⌘+Enter), runs it. Shift+Enter runs it
+    and moves to the next one. **Run all** runs every cell from the top and stops at the
+    first error.
+  - Code is coloured and table names are suggested, as on the SQL page. **Format**
+    (Shift+Alt+F) lays out SQL, or Python with the Ruff formatter; Python with a syntax
+    error is left as it is, and the message says where the error is.
   - The tables list works as on the SQL page: **Preview** adds a cell that shows the
     table, and clicking a column inserts its name into the cell you were editing.
 - **SQL cells** work like the SQL editor: read-only, at most 1,000 rows, and an optional
@@ -69,6 +85,7 @@ from one tidy table.
 - **New transformation** on the **Transformations** page opens the editor:
   - **Query:** a `SELECT`. Name tables with their schema, for example `raw.shop_orders`.
     **Preview** (or Ctrl+Enter, ⌘+Enter) shows the first 100 rows and changes nothing.
+    The editor colours SQL, suggests table names and has **Format**, as on the SQL page.
   - **Result table:** a schema and a table name. The schema is created if missing. It
     cannot be the schema that connections load into (`raw` by default); `mart` is a good
     choice.

@@ -3,6 +3,8 @@ import type { SqlColumn } from "../../api";
 /** What the grid needs: SQL results and notebook tables both have it. */
 type Grid = { columns: SqlColumn[]; rows: unknown[][] };
 
+const NUMERIC = /^(tinyint|smallint|integer|bigint|real|double|decimal)/i;
+
 function text(value: unknown): string {
   if (value === null || value === undefined) return "";
   return typeof value === "object" ? JSON.stringify(value) : String(value);
@@ -28,11 +30,13 @@ export function downloadCsv(result: Grid, name: string) {
 
 export function ResultGrid({ result }: { result: Grid }) {
   if (result.columns.length === 0) {
-    return <p className="muted pad">The statement ran and returned no columns.</p>;
+    return <p className="muted pad grid-empty">The statement ran and returned no columns.</p>;
   }
   if (result.rows.length === 0) {
-    return <p className="muted pad">No rows.</p>;
+    return <p className="muted pad grid-empty">No rows match.</p>;
   }
+  // Decimals arrive as text (to keep their precision); align them by their column's type.
+  const numeric = result.columns.map((c) => NUMERIC.test(c.type));
   return (
     <div className="grid-scroll">
       <table className="table result-grid">
@@ -48,11 +52,16 @@ export function ResultGrid({ result }: { result: Grid }) {
           {result.rows.map((row, r) => (
             <tr key={r}>
               <td className="num rownum">{r + 1}</td>
-              {row.map((v, c) => (
-                <td key={c} className={typeof v === "number" ? "num" : ""}>
-                  {v === null ? <span className="null">NULL</span> : text(v)}
-                </td>
-              ))}
+              {row.map((v, c) => {
+                const shown = text(v);
+                return (
+                  <td key={c} className={typeof v === "number" || numeric[c] ? "num"
+                    : typeof v === "boolean" ? "bool" : ""}
+                      title={shown.length > 40 ? shown.slice(0, 500) : undefined}>
+                    {v === null ? <span className="null">NULL</span> : shown}
+                  </td>
+                );
+              })}
             </tr>
           ))}
         </tbody>

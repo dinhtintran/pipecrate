@@ -299,3 +299,14 @@ def test_kernel_sql(client, monkeypatch):
     with client.app.state.db.session() as session:
         session.get(User, kernel.user_id).role = "viewer"
     assert client.post("/api/kernel/sql", json={"sql": "SELECT 1"}, headers=good).status_code == 403
+
+
+def test_format_python_cell(client):
+    client, _ = client
+    done = client.post("/api/notebooks/format", json={"source": "x=[1,2 ,3]\nif x :print( x)"})
+    assert done.status_code == 200
+    assert done.json() == {"source": "x = [1, 2, 3]\nif x:\n    print(x)"}
+    broken = client.post("/api/notebooks/format", json={"source": "def f(:\n  pass"})
+    assert broken.status_code == 422
+    assert "syntax error" in broken.json()["detail"] and "cell.py" not in broken.json()["detail"]
+    assert client.post("/api/notebooks/format", json={"source": "  \n"}).json()["source"] == "  \n"

@@ -1,10 +1,15 @@
-import { Play } from "@phosphor-icons/react";
-import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
+import {
+  CopySimple, FloppyDisk, MagicWand, Play, Plus, Trash,
+} from "@phosphor-icons/react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   api, ApiError, message, type SavedQuery, type SqlResult, type SqlSchemaTree,
 } from "../../api";
 import { go } from "../../components";
-import { downloadCsv, ResultGrid } from "./ResultGrid";
+import { ALT, CodeEditor, type EditorHandle, MOD } from "../../editor";
+import { ResizeHandle, useStoredHeight } from "../../editor/ResizeHandle";
+import { offsetOf, statements } from "../../editor/statements";
+import { ResultPanel, type SqlError } from "./ResultPanel";
 import { quoteIdent, SchemaTree } from "./SchemaTree";
 
 const DRAFT_KEY = "pipecrate.sql.draft";
@@ -17,8 +22,6 @@ function writeDraft(text: string) {
   try { localStorage.setItem(DRAFT_KEY, text); } catch { /* private mode: keep in memory */ }
 }
 
-interface SqlError { message: string; line?: number | null; column?: number | null }
-
 export function SqlPage({ id }: { id?: number }) {
   const [tree, setTree] = useState<SqlSchemaTree | null>(null);
   const [treeError, setTreeError] = useState("");
@@ -29,11 +32,14 @@ export function SqlPage({ id }: { id?: number }) {
   const [result, setResult] = useState<SqlResult | null>(null);
   const [error, setError] = useState<SqlError | null>(null);
   const [running, setRunning] = useState(false);
+  const [ranLabel, setRanLabel] = useState("");
   const [naming, setNaming] = useState<"" | "save" | "saveAs">("");
   const [name, setName] = useState("");
   const [notice, setNotice] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const editor = useRef<HTMLTextAreaElement>(null);
+  const [cursor, setCursor] = useState({ line: 1, column: 1 });
+  const [height, setHeight] = useStoredHeight("pipecrate.sql.height", 300, 140);
+  const editor = useRef<EditorHandle>(null);
 
   const loadTree = useCallback(() => {
     setTreeError("");
@@ -54,69 +60,60 @@ export function SqlPage({ id }: { id?: number }) {
     }).catch((e) => setError({ message: message(e) }));
   }, [id]);
 
+  const parts = useMemo(() => statements(text), [text]);
+  const labelOf = (from: number) =>
+    `Statement ${parts.findIndex((p) => p.from === from) + 1} of ${parts.length}`;
   const dirty = saved ? saved.sql !== text || (saved.schema ?? null) !== schema : false;
   function edit(value: string) {
     setText(value);
     if (!saved) writeDraft(value);
   }
 
-  async function run(sqlText?: string) {
-    const el = editor.current;
-    const selected = el && el.selectionStart !== el.selectionEnd
-      ? text.slice(el.selectionStart, el.selectionEnd) : "";
-    const statement = sqlText ?? (selected || text);
+  /** Run the given SQL, the selection, or the statement under the cursor. `base` is where
+   * the SQL starts in the editor, so an error can point at its place there. */
+  async function run(given?: { sql: string; base: number | null; label: string }) {
+    let job = given;
+    if (!job) {
+      const selected = editor.current?.selection() ?? "";
+      if (selected.trim()) job = { sql: selected, base: null, label: "Selection" };
+      else if (parts.length > 1) {
+        const s = editor.current?.statement() ?? parts[0];
+        job = { sql: s.text, base: s.from, label: labelOf(s.from) };
+      } else job = { sql: text, base: 0, label: "" };
+    }
+    if (!job.sql.trim()) return;
     setRunning(true);
+    setRanLabel(job.label);
     setError(null);
     setNotice("");
     try {
-      setResult(await api.runSql(statement, schema));
+      setResult(await api.runSql(job.sql, schema));
     } catch (e) {
       setResult(null);
       const detail = e instanceof ApiError ? e.detail : {};
-      setError({ message: message(e), line: detail.line as number | null,
-                 column: detail.column as number | null });
-      if (!sqlText && !selected && typeof detail.line === "number") {
-        focusAt(detail.line, (detail.column as number) ?? 1);
+      const line = typeof detail.line === "number" ? detail.line : null;
+      // Trino starts its message with a place in the statement; the panel shows the place in
+      // the editor instead.
+      const text = message(e).replace(/^line \d+:\d+: /, "");
+      const column = typeof detail.column === "number" ? detail.column : 1;
+      if (line && job.base !== null) {
+        const offset = job.base + offsetOf(job.sql, line, column);
+        const before = text.slice(0, offset);
+        setError({ message: text, offset, line: before.split("\n").length,
+                   column: offset - before.lastIndexOf("\n") });
+        editor.current?.select(offset, offset + 1);
+      } else {
+        setError({ message: text, line, column });
       }
     } finally {
       setRunning(false);
     }
   }
 
-  function focusAt(line: number, column: number) {
-    const el = editor.current;
-    if (!el) return;
-    const lines = text.split("\n");
-    const offset = lines.slice(0, line - 1).reduce((n, l) => n + l.length + 1, 0) + column - 1;
-    el.focus();
-    el.setSelectionRange(offset, Math.min(offset + 1, text.length));
-  }
-
-  function insert(snippet: string) {
-    const el = editor.current;
-    const start = el?.selectionStart ?? text.length;
-    const end = el?.selectionEnd ?? text.length;
-    edit(text.slice(0, start) + snippet + text.slice(end));
-    requestAnimationFrame(() => {
-      el?.focus();
-      el?.setSelectionRange(start + snippet.length, start + snippet.length);
-    });
-  }
-
   function preview(schemaName: string, table: string) {
     const statement = `SELECT *\nFROM ${quoteIdent(schemaName)}.${quoteIdent(table)}\nLIMIT 100`;
     edit(statement);
-    run(statement);
-  }
-
-  function onKey(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
-      event.preventDefault();
-      run();
-    } else if (event.key === "Tab" && !event.shiftKey) {
-      event.preventDefault();
-      insert("  ");
-    }
+    run({ sql: statement, base: 0, label: "Preview" });
   }
 
   async function save(asNew: boolean) {
@@ -146,56 +143,66 @@ export function SqlPage({ id }: { id?: number }) {
     }
   }
 
+  const startNaming = () => {
+    setName(saved ? `${saved.name} (copy)` : "");
+    setNaming(saved ? "saveAs" : "save");
+  };
+
   return (
-    <div className="page">
+    <div className="page sql-page">
       <header className="page-head row between wrap">
         <div>
-          <h1>{saved ? saved.name : "SQL"}{dirty && <span className="muted"> •</span>}</h1>
+          <h1>{saved ? saved.name : "SQL"}{dirty && <span className="dirty-dot"
+            title="Unsaved changes" aria-label="Unsaved changes" />}</h1>
           <p className="muted">Query the lakehouse with SQL (Trino). The editor can read
             tables but not change them.</p>
         </div>
         <div className="row wrap">
           <select className="auto" aria-label="Saved queries" value={saved?.id ?? ""}
                   onChange={(e) => go(e.target.value ? `#/sql/${e.target.value}` : "#/sql")}>
-            <option value="">{queries.length ? "Saved queries…" : "No saved queries"}</option>
+            <option value="">{queries.length ? "Open a saved query…" : "No saved queries"}</option>
             {queries.map((q) => <option key={q.id} value={q.id}>{q.name}</option>)}
           </select>
-          {saved && <button onClick={() => go("#/sql")}>New query</button>}
+          {saved && <button onClick={() => go("#/sql")}><Plus size={14} aria-hidden />New query</button>}
         </div>
       </header>
 
       <div className="sql-layout">
         <SchemaTree tree={tree} error={treeError} onReload={loadTree}
-                    onPreview={preview} onInsert={insert} />
+                    onPreview={preview} onInsert={(t) => editor.current?.insert(t)} />
 
-        <section className="stack">
-          <div className="card sql-editor">
-            <textarea ref={editor} value={text} spellCheck={false} aria-label="SQL"
-                      onChange={(e) => edit(e.target.value)} onKeyDown={onKey} />
-            <div className="row between wrap sql-actions">
-              <div className="row wrap">
-                <button className="primary" disabled={running} onClick={() => run()}>
-                  {running ? "Running…" : <><Play size={13} weight="fill" aria-hidden />Run</>}</button>
-                <label className="inline">
-                  <span className="muted small">Default schema</span>
-                  <select className="auto" value={schema ?? ""}
-                          onChange={(e) => setSchema(e.target.value || null)}>
-                    <option value="">(none)</option>
-                    {tree?.schemas.map((s) => <option key={s.name}>{s.name}</option>)}
-                  </select>
-                </label>
-              </div>
-              <div className="row wrap">
-                {saved && <button disabled={!dirty} onClick={() => save(false)}>Save</button>}
-                <button onClick={() => { setName(saved ? `${saved.name} (copy)` : "");
-                                         setNaming(saved ? "saveAs" : "save"); }}>
-                  {saved ? "Save as…" : "Save…"}</button>
-                {saved && <button className="danger" onClick={() => setConfirmDelete(true)}>
-                  Delete…</button>}
-              </div>
+        <section className="sql-work">
+          <div className="card editor-card">
+            <div className="editor-toolbar">
+              <button className="primary run-btn" disabled={running || !text.trim()}
+                      onClick={() => run()} title={`Run (${MOD}+Enter)`}>
+                <Play size={13} weight="fill" aria-hidden />Run<kbd>{MOD}↵</kbd></button>
+              <button className="ghost" onClick={() => editor.current?.format()}
+                      title={`Format the SQL, or the selection (Shift+${ALT}+F)`}>
+                <MagicWand size={15} aria-hidden />Format</button>
+              <span className="sep" aria-hidden />
+              <label className="field-inline">
+                <span>Schema</span>
+                <select value={schema ?? ""} onChange={(e) => setSchema(e.target.value || null)}
+                        title="Tables without a schema name are looked up here">
+                  <option value="">(none)</option>
+                  {tree?.schemas.map((s) => <option key={s.name}>{s.name}</option>)}
+                </select>
+              </label>
+              <span className="grow-right row">
+                {saved && <button className="ghost" disabled={!dirty} onClick={() => save(false)}>
+                  <FloppyDisk size={15} aria-hidden />Save</button>}
+                <button className="ghost" onClick={startNaming}>
+                  {saved ? <><CopySimple size={15} aria-hidden />Save as…</>
+                    : <><FloppyDisk size={15} aria-hidden />Save…</>}</button>
+                {saved && <button className="ghost danger icon-only" title="Delete this query"
+                                  aria-label="Delete this query"
+                                  onClick={() => setConfirmDelete(true)}>
+                  <Trash size={15} aria-hidden /></button>}
+              </span>
             </div>
             {naming && (
-              <form className="row wrap naming" onSubmit={(e) => { e.preventDefault(); save(true); }}>
+              <form className="editor-strip" onSubmit={(e) => { e.preventDefault(); save(true); }}>
                 <input autoFocus value={name} maxLength={100} placeholder="Name of the query"
                        aria-label="Query name" onChange={(e) => setName(e.target.value)} />
                 <button className="primary" disabled={!name.trim()}>Save</button>
@@ -203,39 +210,37 @@ export function SqlPage({ id }: { id?: number }) {
               </form>
             )}
             {confirmDelete && (
-              <div className="banner warn row between wrap">
-                <span>Delete the saved query "{saved?.name}"? This cannot be undone.</span>
-                <span className="row">
-                  <button onClick={() => setConfirmDelete(false)}>Keep it</button>
-                  <button className="danger solid" onClick={remove}>Delete</button>
-                </span>
+              <div className="editor-strip warn">
+                <span className="grow">Delete the saved query "{saved?.name}"? This cannot be
+                  undone.</span>
+                <button onClick={() => setConfirmDelete(false)}>Keep it</button>
+                <button className="danger solid" onClick={remove}>Delete</button>
               </div>
             )}
+            <div className="editor-box" style={{ height }}>
+              <CodeEditor ref={editor} className="fill" language="sql" value={text}
+                          onChange={edit} onRun={() => run()} statements
+                          onRunStatement={(s) => run({ sql: s.text, base: s.from,
+                                                       label: labelOf(s.from) })}
+                          onCursor={setCursor} schemaTree={tree} defaultSchema={schema}
+                          onFormatError={(m) => setError({ message: m })} ariaLabel="SQL" />
+            </div>
+            <ResizeHandle height={height} onResize={setHeight} label="Editor height" />
+            <div className="editor-status">
+              <span>Ln {cursor.line}, Col {cursor.column}</span>
+              {parts.length > 1 && <span>{parts.length} statements · {MOD}+Enter runs the
+                highlighted one</span>}
+              <span className="grow-right">Trino SQL · read-only</span>
+              <span>
+                <span className={`dot ${saved ? (dirty ? "warn" : "ok") : ""}`} aria-hidden />
+                {saved ? (dirty ? "Unsaved changes" : "Saved") : "Draft kept in this browser"}
+              </span>
+            </div>
           </div>
 
           {notice && <div className="banner ok" role="status">{notice}</div>}
-          {error && (
-            <div className="banner error" role="alert">
-              {error.message}
-              {error.line ? <span className="small"> (line {error.line}, column {error.column})</span> : null}
-            </div>
-          )}
-
-          {result && (
-            <section className="card flush">
-              <div className="table-tools">
-                <span className="small">
-                  {result.rowCount.toLocaleString()} row{result.rowCount === 1 ? "" : "s"}
-                  {result.truncated && " (first rows only; add a LIMIT or filter to see the rest)"}
-                  {" "}· {(result.elapsedMs / 1000).toFixed(1)} s
-                </span>
-                <button className="small-btn grow-right" disabled={!result.rows.length}
-                        onClick={() => downloadCsv(result, saved?.name ?? "query")}>
-                  Download CSV</button>
-              </div>
-              <ResultGrid result={result} />
-            </section>
-          )}
+          <ResultPanel result={result} error={error} running={running} label={ranLabel}
+                       name={saved?.name ?? "query"} onGoTo={(o) => editor.current?.select(o, o + 1)} />
         </section>
       </div>
     </div>

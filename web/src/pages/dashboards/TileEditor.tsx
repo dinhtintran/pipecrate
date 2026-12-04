@@ -7,6 +7,7 @@ import {
   type TileData, type TileSource, type Viz, type VizType,
 } from "../../api";
 import { go } from "../../components";
+import { CodeEditor } from "../../editor";
 import { TileContent } from "./TileView";
 
 const TYPES: { id: VizType; label: string; icon: Icon }[] = [
@@ -182,10 +183,13 @@ export function TileEditor({ dashboardId, tileId }: { dashboardId: number; tileI
                 </div>
               </div>
               {mode === "sql" ? (
-                <label className="sql-editor"><span>Query</span>
-                  <textarea value={sql} spellCheck={false} onChange={(e) => setSql(e.target.value)} />
+                <div className="stack-sm"><span className="label-text">Query</span>
+                  <div className="card editor-card tile-sql">
+                    <CodeEditor language="sql" className="auto" value={sql} onChange={setSql}
+                                schemaTree={tree} ariaLabel="Query" />
+                  </div>
                   <span className="muted small">Read-only, like the SQL page. Charts use the first column
-                    as the axis and the number columns as values.</span></label>
+                    as the axis and the number columns as values.</span></div>
               ) : (
                 <>
                   <label><span>Table</span>

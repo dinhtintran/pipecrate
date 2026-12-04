@@ -16,7 +16,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, select
 
-from pipecrate import auth
+from pipecrate import auth, formatting
 from pipecrate import sql as engine
 from pipecrate.db import Notebook, User, utcnow
 from pipecrate.deps import AppKernels, AppSettings, CurrentUser, Db, require
@@ -221,6 +221,19 @@ def _run_sql(settings, body: RunIn) -> dict:
     return {"status": "ok", "elapsedMs": result["elapsedMs"], "items": [
         {"type": "table", "columns": result["columns"], "rows": result["rows"],
          "rowCount": result["rowCount"], "truncated": result["truncated"]}]}
+
+
+class FormatIn(BaseModel):
+    source: str = Field(max_length=formatting.MAX_SOURCE)
+
+
+@router.post("/format")
+def format_python(body: FormatIn):
+    """The code of a Python cell, formatted (SQL is formatted in the browser)."""
+    try:
+        return {"source": formatting.format_python(body.source)}
+    except formatting.FormatError as exc:
+        raise HTTPException(422, str(exc)) from exc
 
 
 @router.get("/{notebook_id}/python")

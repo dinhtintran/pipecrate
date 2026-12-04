@@ -501,6 +501,8 @@ export const api = {
   deleteNotebook: (id: number) => request<void>("DELETE", `/api/notebooks/${id}`),
   runCell: (id: number, cell: Pick<Cell, "type" | "source" | "schema">) =>
     request<CellOutput>("POST", `/api/notebooks/${id}/run`, cell),
+  formatPython: (source: string) =>
+    request<{ source: string }>("POST", "/api/notebooks/format", { source }),
   pythonStatus: (id: number) => request<PythonStatus>("GET", `/api/notebooks/${id}/python`),
   interruptPython: (id: number) =>
     request<PythonStatus>("POST", `/api/notebooks/${id}/python/interrupt`),

@@ -1,8 +1,13 @@
-import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { MagicWand, Play } from "@phosphor-icons/react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import {
-  api, ApiError, type ConnectionInfo, message, type Schedule, type SqlResult, type TransformMode,
+  api, ApiError, type ConnectionInfo, message, type Schedule, type SqlResult,
+  type SqlSchemaTree, type TransformMode,
 } from "../../api";
 import { go } from "../../components";
+import { ALT, CodeEditor, type EditorHandle, MOD } from "../../editor";
+import { ResizeHandle, useStoredHeight } from "../../editor/ResizeHandle";
+import { offsetOf } from "../../editor/statements";
 import { ScheduleField } from "../connections/ScheduleField";
 import { ResultGrid } from "../sql/ResultGrid";
 
@@ -38,10 +43,14 @@ export function TransformationEditor({ id }: { id?: number }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-  const editor = useRef<HTMLTextAreaElement>(null);
+  const [tree, setTree] = useState<SqlSchemaTree | null>(null);
+  const [cursor, setCursor] = useState({ line: 1, column: 1 });
+  const [height, setHeight] = useStoredHeight("pipecrate.transform.height", 280, 140);
+  const editor = useRef<EditorHandle>(null);
 
   useEffect(() => {
     api.connections().then(setConnections).catch(() => undefined);
+    api.sqlSchema().then(setTree).catch(() => undefined);
     if (!id) return;
     api.transformation(id).then((t) => {
       setName(t.name);
@@ -65,9 +74,7 @@ export function TransformationEditor({ id }: { id?: number }) {
   }
 
   async function runPreview() {
-    const el = editor.current;
-    const selected = el && el.selectionStart !== el.selectionEnd
-      ? sql.slice(el.selectionStart, el.selectionEnd) : "";
+    const selected = editor.current?.selection().trim() ? editor.current.selection() : "";
     setPreviewing(true);
     setPreviewError(null);
     try {
@@ -75,22 +82,14 @@ export function TransformationEditor({ id }: { id?: number }) {
     } catch (e) {
       setPreview(null);
       const line = e instanceof ApiError ? e.detail.line : undefined;
+      const column = e instanceof ApiError ? e.detail.column : undefined;
       setPreviewError({ text: message(e), line: typeof line === "number" ? line : undefined });
+      if (typeof line === "number" && !selected) {
+        const at = offsetOf(sql, line, typeof column === "number" ? column : 1);
+        editor.current?.select(at, at + 1);
+      }
     } finally {
       setPreviewing(false);
-    }
-  }
-
-  function onKey(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
-      event.preventDefault();
-      runPreview();
-    } else if (event.key === "Tab" && !event.shiftKey) {
-      event.preventDefault();
-      const el = event.currentTarget;
-      const start = el.selectionStart;
-      setSql(sql.slice(0, start) + "  " + sql.slice(el.selectionEnd));
-      requestAnimationFrame(() => el.setSelectionRange(start + 2, start + 2));
     }
   }
 
@@ -136,21 +135,38 @@ export function TransformationEditor({ id }: { id?: number }) {
                    }} />
             {fieldErrors.name && <span className="field-error">{fieldErrors.name}</span>}
           </label>
-          <div className="sql-editor">
+          <div className="stack-sm">
             <span className="label-text">Query</span>
-            <textarea ref={editor} value={sql} spellCheck={false} aria-label="SQL query"
-                      onChange={(e) => setSql(e.target.value)} onKeyDown={onKey} />
-            <div className="row between wrap">
-              <span className="muted small">Preview shows the first 100 rows and changes nothing.
-                Ctrl+Enter (⌘+Enter) previews.</span>
-              <button type="button" disabled={previewing || !sql.trim()} onClick={runPreview}>
-                {previewing ? "Running…" : "Preview"}</button>
+            <div className="editor-card card">
+              <div className="editor-toolbar">
+                <button type="button" className="primary run-btn" onClick={runPreview}
+                        disabled={previewing || !sql.trim()} title={`Preview (${MOD}+Enter)`}>
+                  <Play size={13} weight="fill" aria-hidden />
+                  {previewing ? "Running…" : "Preview"}<kbd>{MOD}↵</kbd></button>
+                <button type="button" className="ghost" onClick={() => editor.current?.format()}
+                        title={`Format the SQL (Shift+${ALT}+F)`}>
+                  <MagicWand size={15} aria-hidden />Format</button>
+                <span className="muted small grow-right">Preview shows the first 100 rows and
+                  changes nothing.</span>
+              </div>
+              <div className="editor-box" style={{ height }}>
+                <CodeEditor ref={editor} className="fill" language="sql" value={sql}
+                            onChange={setSql} onRun={runPreview} onCursor={setCursor}
+                            schemaTree={tree} ariaLabel="SQL query"
+                            onFormatError={(m) => setPreviewError({ text: m })} />
+              </div>
+              <ResizeHandle height={height} onResize={setHeight} label="Editor height" />
+              <div className="editor-status">
+                <span>Ln {cursor.line}, Col {cursor.column}</span>
+                <span className="grow-right">Name tables with their schema, e.g. raw.orders</span>
+              </div>
             </div>
             {fieldErrors.sql && <span className="field-error">{fieldErrors.sql}</span>}
           </div>
           {previewError && (
-            <div className="banner error" role="alert">
-              {previewError.text}
+            <div className="result-error" role="alert">
+              <span className="result-error-text">{previewError.text}
+                {previewError.line ? ` (line ${previewError.line})` : ""}</span>
             </div>
           )}
           {preview && (

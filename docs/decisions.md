@@ -814,6 +814,20 @@ PipeCrate is released under the Apache License 2.0 (`LICENSE` at the repository 
 an OSI-approved license with an explicit patent grant. Connector logos stay the property
 of their owners and are used only to name the service.
 
+## D-036: A code editor for SQL and Python (Accepted, 2026-12-04)
+
+The SQL page, notebook cells, transformations and SQL dashboard tiles use **CodeMirror 6**
+(MIT) instead of a plain text box: syntax colours, line numbers, table and column
+suggestions from the explorer, search, and comment toggling.
+- **SQL formatting:** `sql-formatter` (MIT) with its Trino dialect, in the browser, loaded
+  only when **Format** is pressed.
+- **Python formatting:** `ruff format` (MIT), run by the app on the cell's code alone
+  (`POST /api/notebooks/format`): isolated settings, 5 s and 200,000-character limits.
+- **Several statements:** the editor splits SQL on `;` outside strings, quoted names and
+  comments. Ctrl+Enter runs the statement under the cursor; an error's line and column
+  are mapped back to the editor.
+- The editor is a separate chunk loaded on first use, so other pages do not download it.
+
 ## Open risks and questions
 
 | Topic | Status / next action |

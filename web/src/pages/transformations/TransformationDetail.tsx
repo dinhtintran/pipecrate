@@ -4,6 +4,7 @@ import { api, message, type RunInfo, type TransformationInfo } from "../../api";
 import { at, go, isActive, usePolling } from "../../components";
 import { RunsTable } from "../runs/RunPages";
 import { MODE_LABEL } from "./TransformationList";
+import { CodeEditor } from "../../editor";
 
 export function TransformationDetail({ id }: { id: number }) {
   const [item, setItem] = useState<TransformationInfo | null>(null);
@@ -116,7 +117,8 @@ export function TransformationDetail({ id }: { id: number }) {
         </section>
         <section className="card">
           <h3>Query</h3>
-          <pre className="log">{item.sql}</pre>
+          <div className="code-view"><CodeEditor language="sql" className="auto" value={item.sql}
+                                                 readOnly ariaLabel="Query" /></div>
           <p className="muted small">
             Query the result in the <a href="#/sql">SQL editor</a> or a{" "}
             <a href="#/notebooks">notebook</a>: <code>SELECT * FROM {item.target}</code>

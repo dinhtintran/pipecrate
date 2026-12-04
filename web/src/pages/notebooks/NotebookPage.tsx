@@ -1,8 +1,12 @@
+import {
+  ArrowCounterClockwise, Broom, CircleNotch, CloudCheck, Play, Plus, Stop, Trash, WarningCircle,
+} from "@phosphor-icons/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   api, type Cell, type CellOutput, type CellType, message, type PythonStatus, type SqlSchemaTree,
 } from "../../api";
 import { go } from "../../components";
+import type { EditorHandle } from "../../editor";
 import { quoteIdent, SchemaTree } from "../sql/SchemaTree";
 import { CellView } from "./CellView";
 import { newCellId, type SaveState, useNotebook } from "./useNotebook";
@@ -11,7 +15,7 @@ const SAVE_TEXT: Record<SaveState, string> = {
   saved: "All changes saved", pending: "Unsaved changes…", saving: "Saving…",
   error: "Not saved",
 };
-const PYTHON_TEXT = { off: "Python: not started", idle: "Python: ready", busy: "Python: running" };
+const PYTHON_TEXT = { off: "Python not started", idle: "Python ready", busy: "Python running" };
 
 function blank(type: CellType, schema: string | null = null): Cell {
   return { id: newCellId(), type, source: "", schema: type === "sql" ? schema : null,
@@ -32,7 +36,7 @@ export function NotebookPage({ id }: { id: number }) {
   const [error, setError] = useState("");
   const [deleted, setDeleted] = useState<{ cell: Cell; index: number } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const editors = useRef(new Map<string, HTMLTextAreaElement>());
+  const editors = useRef(new Map<string, EditorHandle>());
   const focused = useRef<string | null>(null);
   const stopAll = useRef(false);
 
@@ -121,16 +125,8 @@ export function NotebookPage({ id }: { id: number }) {
   }
 
   function insertText(text: string) {
-    const cellId = focused.current;
-    const el = cellId ? editors.current.get(cellId) : null;
-    const cell = cells.find((c) => c.id === cellId);
-    if (!el || !cell) return;
-    const { selectionStart: start, selectionEnd: end } = el;
-    update(cell.id, { source: cell.source.slice(0, start) + text + cell.source.slice(end) });
-    requestAnimationFrame(() => {
-      el.focus();
-      el.setSelectionRange(start + text.length, start + text.length);
-    });
+    const cellId = focused.current ?? cells[cells.length - 1]?.id;
+    if (cellId) editors.current.get(cellId)?.insert(text);
   }
 
   function preview(schema: string, table: string) {
@@ -155,45 +151,56 @@ export function NotebookPage({ id }: { id: number }) {
 
   const addBar = (at: number) => (
     <div className="nb-add" role="group" aria-label="Add a cell">
-      <button className="link small" onClick={() => insertCell(at, blank("sql", defaultSchema))}>
-        + SQL</button>
-      <button className="link small" disabled={!pythonReady}
-              onClick={() => insertCell(at, blank("python"))}>+ Python</button>
+      <button onClick={() => insertCell(at, blank("sql", defaultSchema))}>
+        <Plus size={12} weight="bold" aria-hidden />SQL</button>
+      <button disabled={!pythonReady} onClick={() => insertCell(at, blank("python"))}>
+        <Plus size={12} weight="bold" aria-hidden />Python</button>
     </div>
   );
+  const saveIcon = state === "saved" ? <CloudCheck size={15} aria-hidden />
+    : state === "error" ? <WarningCircle size={15} aria-hidden />
+      : <CircleNotch size={14} className="spin" aria-hidden />;
 
   return (
-    <div className="page">
-      <header className="page-head">
+    <div className="page nb-page">
+      <header className="page-head nb-head">
         <a className="back" href="#/notebooks">← Notebooks</a>
         <div className="row between wrap">
           <input className="nb-title" aria-label="Notebook name" value={doc.name} maxLength={100}
                  onChange={(e) => change((d) => ({ ...d, name: e.target.value }))}
                  onBlur={() => { if (!doc.name.trim()) change((d) => ({ ...d, name: info.name })); }} />
-          <span className={`small ${state === "error" ? "error-text" : "muted"}`} role="status">
-            {SAVE_TEXT[state]}</span>
-        </div>
-        <div className="row wrap nb-toolbar">
-          <button className="primary" disabled={busy || cells.length === 0} onClick={runAll}>
-            Run all</button>
-          {busy && <button onClick={stop}>Stop</button>}
-          {pythonReady && (
-            <>
-              <span className={`badge${python?.state === "busy" ? " badge-info" : ""}`}>
-                {python?.state === "busy" && <span className="pulse" aria-hidden />}
-                {PYTHON_TEXT[python?.state ?? "off"]}</span>
-              <button className="small-btn" disabled={python?.state === "off"} onClick={restart}
-                      title="Clear all Python variables">Restart Python</button>
-            </>
-          )}
-          <span className="grow-right row wrap">
-            <button className="small-btn" onClick={() => change((d) => ({
-              ...d, cells: d.cells.map((c) => ({ ...c, output: null })) }))}>Clear outputs</button>
-            <button className="small-btn danger" onClick={() => setConfirmDelete(true)}>
-              Delete…</button>
-          </span>
+          <span className={`nb-save ${state}`} role="status">{saveIcon}{SAVE_TEXT[state]}</span>
         </div>
       </header>
+      <div className="nb-toolbar" role="toolbar" aria-label="Notebook">
+        <button className="primary" disabled={busy || cells.length === 0} onClick={runAll}>
+          <Play size={13} weight="fill" aria-hidden />Run all</button>
+        {busy && <button onClick={stop}><Stop size={13} weight="fill" aria-hidden />Stop</button>}
+        <span className="sep" aria-hidden />
+        <button className="ghost" onClick={() => insertCell(cells.length, blank("sql", defaultSchema))}>
+          <Plus size={14} aria-hidden />SQL</button>
+        <button className="ghost" disabled={!pythonReady}
+                onClick={() => insertCell(cells.length, blank("python"))}>
+          <Plus size={14} aria-hidden />Python</button>
+        {pythonReady && (
+          <>
+            <span className="sep" aria-hidden />
+            <span className={`kernel ${python?.state ?? "off"}`} title="The Python session of this notebook">
+              <span className="kernel-dot" aria-hidden />{PYTHON_TEXT[python?.state ?? "off"]}</span>
+            <button className="ghost icon-only" disabled={python?.state === "off"} onClick={restart}
+                    title="Restart Python (clears all variables)" aria-label="Restart Python">
+              <ArrowCounterClockwise size={15} aria-hidden /></button>
+          </>
+        )}
+        <span className="grow-right row">
+          <button className="ghost" onClick={() => change((d) => ({
+            ...d, cells: d.cells.map((c) => ({ ...c, output: null })) }))}>
+            <Broom size={15} aria-hidden />Clear outputs</button>
+          <button className="ghost danger icon-only" onClick={() => setConfirmDelete(true)}
+                  title="Delete this notebook" aria-label="Delete this notebook">
+            <Trash size={15} aria-hidden /></button>
+        </span>
+      </div>
 
       {confirmDelete && (
         <div className="banner warn row between wrap">
@@ -227,19 +234,23 @@ export function NotebookPage({ id }: { id: number }) {
                     onInsert={insertText} />
         <div className="nb-cells">
           {cells.length === 0 && (
-            <section className="card empty-state">
-              <p>This notebook has no cells. Add one to start.</p>
+            <section className="nb-empty">
+              <p>This notebook has no cells yet.</p>
+              <p className="small muted">Add a SQL cell to query the lakehouse, or a Python cell
+                to work with the rows in pandas.</p>
             </section>
           )}
           {cells.map((cell, index) => (
             <div key={cell.id}>
               <CellView cell={cell} index={index} count={cells.length}
                         running={running === cell.id} busy={busy} pythonReady={pythonReady}
-                        schemas={schemas} notebook={doc.name}
-                        editorRef={(el) => {
-                          if (el) editors.current.set(cell.id, el);
+                        tree={tree} notebook={doc.name}
+                        editorRef={(handle) => {
+                          if (handle) editors.current.set(cell.id, handle);
                           else editors.current.delete(cell.id);
                         }}
+                        onFormat={() => editors.current.get(cell.id)?.format()}
+                        onError={setError}
                         onChange={(patch) => update(cell.id, patch)}
                         onRun={() => run(cell.id)} onRunNext={() => runNext(index)}
                         onMove={(by) => move(index, by)} onDelete={() => remove(index)}
@@ -248,9 +259,9 @@ export function NotebookPage({ id }: { id: number }) {
             </div>
           ))}
           {cells.length === 0 && addBar(0)}
-          <p className="muted small">
-            In Python, <code>sql("SELECT …")</code> returns a pandas DataFrame of the lakehouse.
-            Shift+Enter runs a cell and moves to the next.
+          <p className="muted small nb-tip">
+            In Python, <code>sql("SELECT …")</code> returns a pandas DataFrame of the lakehouse.{" "}
+            <kbd>Shift</kbd><kbd>Enter</kbd> runs a cell and moves to the next.
           </p>
         </div>
       </div>
