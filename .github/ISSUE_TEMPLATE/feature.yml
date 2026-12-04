@@ -1,0 +1,26 @@
+name: Feature
+description: Something PipeCrate should do that it does not do yet.
+labels: [enhancement]
+projects: [dinhtintran/1]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What is needed, and for whom
+      description: The problem first; a solution can come later.
+      placeholder: Analysts want to … because …
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How it could work
+      description: Screens, steps, or an example. Optional.
+  - type: textarea
+    id: done
+    attributes:
+      label: Done when
+      description: How we will know it is finished.
+      placeholder: |
+        - [ ] …
+        - [ ] Guide (docs/guide) updated

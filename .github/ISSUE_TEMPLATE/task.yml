@@ -1,0 +1,17 @@
+name: Task
+description: A piece of work that is not a bug or a feature (setup, cleanup, docs, a check).
+labels: [task]
+projects: [dinhtintran/1]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What to do
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: Done when
+      placeholder: |
+        - [ ] …

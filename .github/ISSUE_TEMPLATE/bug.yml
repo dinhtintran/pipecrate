@@ -1,0 +1,49 @@
+name: Bug
+description: Something does not work as it should.
+labels: [bug]
+projects: [dinhtintran/1]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+      placeholder: |
+        1. Open Connections → New → PostgreSQL
+        2. Click "Test connection"
+        Expected: …  Got: …
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where
+      options:
+        - Connections
+        - Transformations, schedules, runs
+        - SQL editor
+        - Notebooks
+        - Dashboards
+        - Install or Docker
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      description: "`git log --oneline -1`, or the branch you run."
+  - type: dropdown
+    id: os
+    attributes:
+      label: Computer
+      options: [macOS, Linux, Windows, Server or cloud]
+  - type: textarea
+    id: logs
+    attributes:
+      label: Messages or logs
+      description: >
+        Error text, a screenshot, or the output of
+        `docker compose -f deploy/compose.yaml --env-file deploy/.env logs app`.
+        Remove passwords and keys first.
+      render: text
