@@ -265,7 +265,6 @@ input.mono, .mono { font-family: var(--mono); font-size: 12.5px; }
 .actions-cell button + button { margin-left: 6px; }
 .clamp { max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .check-col { width: 40px; }
-.sync-table select { min-width: 160px; height: 30px; }
 .plain-list { list-style: none; padding: 0; margin: 10px 0; display: flex; flex-direction: column;
   gap: 10px; }
 .facts { display: grid; grid-template-columns: auto 1fr; gap: 10px 20px; margin: 12px 0 0; }
@@ -280,7 +279,6 @@ pre.log { background: var(--surface-2); border: 1px solid var(--border); border-
   font-weight: 600; font-size: 11.5px; letter-spacing: .02em; font-family: var(--mono); }
 .connector-logo { background: #fff; border: 1px solid var(--border); }
 .connector-logo img { display: block; width: 76%; height: 76%; object-fit: contain; }
-.connector-select select { flex: 1; min-width: 0; }
 .tone-blue { background: #e8effd; color: #2a55b8; }
 .tone-rose { background: #fbe9ec; color: #a8324b; }
 .tone-slate { background: #eeeef0; color: #52525b; }
@@ -373,7 +371,6 @@ pre.log { background: var(--surface-2); border: 1px solid var(--border); border-
   box-shadow: 0 0 0 1px var(--border), var(--shadow); }
 .sched-panel { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px;
   border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); }
-.sched-panel select.auto { min-width: 140px; }
 .time-chip { display: inline-flex; align-items: center; gap: 4px; }
 .time-chip input { width: auto; }
 .day-row { gap: 4px; }

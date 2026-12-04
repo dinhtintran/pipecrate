@@ -8,6 +8,7 @@ import {
 import { absolute, go, when } from "../../components";
 import { matches, SearchBox, Toolbar } from "../../listing";
 import { TileContent } from "./TileView";
+import { Pager, usePaged } from "../../pager";
 
 const UNTITLED = "Untitled dashboard";
 const CHARTS = ["bar", "line", "area", "pie"];
@@ -39,6 +40,7 @@ export function DashboardList({ canEdit }: { canEdit: boolean }) {
       <Plus size={15} weight="bold" aria-hidden />{creating ? "Creating…" : "Create dashboard"}</button>
   );
   const visible = (rows ?? []).filter((d) => matches(query, d.name, d.description));
+  const { items, pager } = usePaged(visible, "dashboards", query);
   return (
     <div className="page list">
       <header className="page-head row between">
@@ -62,7 +64,7 @@ export function DashboardList({ canEdit }: { canEdit: boolean }) {
             <table className="table">
               <thead><tr><th>Name</th><th className="hide-sm">Tiles</th><th>Changed</th></tr></thead>
               <tbody>
-                {visible.map((d) => (
+                {items.map((d) => (
                   <tr key={d.id} className="clickable" onClick={() => go(`/dashboards/${d.id}`)}>
                     <td>
                       <a className="name" href={`/dashboards/${d.id}`}>{d.name}</a>
@@ -75,6 +77,7 @@ export function DashboardList({ canEdit }: { canEdit: boolean }) {
               </tbody>
             </table>
             {visible.length === 0 && <p className="list-empty">No dashboards match “{query}”.</p>}
+            <Pager {...pager} noun="dashboards" />
           </div>
         </>
       )}

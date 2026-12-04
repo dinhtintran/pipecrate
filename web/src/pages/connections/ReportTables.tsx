@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import type { DiscoveredTable, ReportField, SyncMode } from "../../api";
+import { Select } from "../../Select";
 
 /** What the editor keeps per report: Replace or Upsert, the first day to load, and the
  * fields of a custom report (date is always added as the first dimension). */
@@ -73,11 +74,10 @@ export function ReportTables({ tables, customs, picks, fields, defaultStart, upd
                   </span>
                 </td>
                 <td>
-                  <select value={p.mode} disabled={!p.selected} aria-label={`Mode for ${r.name}`}
-                          onChange={(e) => update(r.name, { mode: e.target.value as SyncMode })}>
-                    <option value="merge" disabled={!canMerge}>Upsert by day</option>
-                    <option value="full">Replace</option>
-                  </select>
+                  <Select value={p.mode} disabled={!p.selected} ariaLabel={`Mode for ${r.name}`}
+                          onChange={(v) => update(r.name, { mode: v as SyncMode })}
+                          options={[{ value: "merge", label: "Upsert by day", disabled: !canMerge },
+                                    { value: "full", label: "Replace" }]} />
                 </td>
                 <td>
                   <input type="date" className="date-input" value={p.startDate} max={today}

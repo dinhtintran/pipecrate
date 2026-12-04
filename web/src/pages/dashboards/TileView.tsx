@@ -82,7 +82,7 @@ export function TileContent({ data, source, viz, asTable }: {
   if (data.rows.length === 0) return <p className="tile-empty">No rows to show.</p>;
   if (viz.type === "kpi") return <Kpi data={data} source={source} viz={viz} />;
   if (viz.type === "table" || asTable || !option) {
-    return <div className="tile-grid"><ResultGrid result={numeric(data)} /></div>;
+    return <div className="tile-grid"><ResultGrid result={numeric(data)} paged={false} /></div>;
   }
   if (!shaped?.series.length) return <p className="tile-empty">No numeric values to chart.</p>;
   return <EChart option={option} label={`${viz.type} chart`} />;

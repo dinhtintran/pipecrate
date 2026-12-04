@@ -1,4 +1,5 @@
 import type { DiscoveredTable, SyncMode } from "../../api";
+import { Select } from "../../Select";
 
 export type Values = "text" | "auto_dmy" | "auto_mdy";
 export type Pick = {
@@ -49,21 +50,19 @@ export function SheetTables({ tables, picks, update, allSelected, canMerge }: {
                 {t.problem && <span className="small error-text block">{t.problem}</span>}
               </td>
               <td>
-                <select value={p.mode} disabled={!p.selected} aria-label={`Mode for ${t.name}`}
-                        onChange={(e) => update(t.name, { mode: e.target.value as SyncMode })}>
-                  <option value="full">Replace</option>
-                  {t.supportedModes?.includes("merge") && (
-                    <option value="merge" disabled={!canMerge}>Update by key</option>
-                  )}
-                </select>
+                <Select value={p.mode} disabled={!p.selected} ariaLabel={`Mode for ${t.name}`}
+                        onChange={(v) => update(t.name, { mode: v as SyncMode })}
+                        options={[{ value: "full", label: "Replace" },
+                                  ...(t.supportedModes?.includes("merge")
+                                    ? [{ value: "merge", label: "Update by key", disabled: !canMerge }]
+                                    : [])]} />
               </td>
               <td>
                 {p.mode !== "merge" ? <span className="muted small">Not needed</span> : (
-                  <select value={p.key ?? ""} disabled={!p.selected} aria-label={`Key for ${t.name}`}
-                          onChange={(e) => update(t.name, { key: e.target.value || null })}>
-                    <option value="">Choose a column</option>
-                    {t.columns.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
-                  </select>
+                  <Select value={p.key ?? ""} disabled={!p.selected} ariaLabel={`Key for ${t.name}`}
+                          placeholder="Choose a column"
+                          onChange={(v) => update(t.name, { key: v || null })}
+                          options={t.columns.map((c) => ({ value: c.name, label: c.name }))} />
                 )}
               </td>
               <td>
@@ -72,10 +71,9 @@ export function SheetTables({ tables, picks, update, allSelected, canMerge }: {
                        onChange={(e) => update(t.name, { startCell: e.target.value.toUpperCase() })} />
               </td>
               <td>
-                <select value={p.values} disabled={!p.selected} aria-label={`Values of ${t.name}`}
-                        onChange={(e) => update(t.name, { values: e.target.value as Values })}>
-                  {VALUES.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}
-                </select>
+                <Select value={p.values} disabled={!p.selected} ariaLabel={`Values of ${t.name}`}
+                        onChange={(v) => update(t.name, { values: v as Values })}
+                        options={VALUES.map((v) => ({ value: v.id, label: v.label }))} />
               </td>
             </tr>
           );

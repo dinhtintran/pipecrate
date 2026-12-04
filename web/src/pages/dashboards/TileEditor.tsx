@@ -9,6 +9,7 @@ import {
 import { go } from "../../components";
 import { CodeEditor } from "../../editor";
 import { TileContent } from "./TileView";
+import { Select } from "../../Select";
 
 const TYPES: { id: VizType; label: string; icon: Icon }[] = [
   { id: "bar", label: "Bar", icon: ChartBar }, { id: "line", label: "Line", icon: ChartLine },
@@ -193,43 +194,38 @@ export function TileEditor({ dashboardId, tileId }: { dashboardId: number; tileI
               ) : (
                 <>
                   <label><span>Table</span>
-                    <select value={target} onChange={(e) => pickTable(e.target.value)}>
-                      <option value="" disabled>{tree ? "Choose a table" : "Loading tables…"}</option>
-                      {tree?.schemas.map((s) => (
-                        <optgroup key={s.name} label={s.name}>
-                          {s.tables.map((t) => <option key={t.name} value={`${s.name}.${t.name}`}>{t.name}</option>)}
-                        </optgroup>
-                      ))}
-                    </select></label>
+                    <Select value={target} onChange={pickTable} ariaLabel="Table"
+                            placeholder={tree ? "Choose a table" : "Loading tables…"}
+                            options={(tree?.schemas ?? []).map((s) => ({
+                              label: s.name,
+                              options: s.tables.map((t) => ({ value: `${s.name}.${t.name}`, label: t.name })) }))} /></label>
                   {chosen && (
                     <>
                       <div className="fields">
                         {wantsX && (
                           <label><span>{type === "pie" ? "Slices" : type === "table" ? "Group by (optional)" : "Horizontal axis"}</span>
-                            <select value={x} onChange={(e) => {
-                              setX(e.target.value);
-                              setBucket(TIME.test(columns.find((c) => c.name === e.target.value)?.type ?? "") ? "day" : "");
-                            }}>
-                              <option value="">{type === "table" ? "(show rows as they are)" : "Choose a column"}</option>
-                              {columns.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
-                            </select></label>
+                            <Select value={x} onChange={(v) => {
+                              setX(v);
+                              setBucket(TIME.test(columns.find((c) => c.name === v)?.type ?? "") ? "day" : "");
+                            }} options={[
+                              ...(type === "table" ? [{ value: "", label: "(show rows as they are)" }] : []),
+                              ...columns.map((c) => ({ value: c.name, label: c.name, hint: c.type }))]}
+                                    placeholder="Choose a column" /></label>
                         )}
                         {wantsX && xIsTime && (
                           <label><span>Group dates by</span>
-                            <select value={bucket} onChange={(e) => setBucket(e.target.value)}>
-                              {BUCKETS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-                            </select></label>
+                            <Select value={bucket} onChange={setBucket}
+                                    options={BUCKETS.map(([v, l]) => ({ value: v, label: l }))} /></label>
                         )}
                         {wantsSeries && (
                           <label><span>Split by (optional)</span>
-                            <select value={series} onChange={(e) => {
-                              setSeries(e.target.value);
+                            <Select value={series} onChange={(v) => {
+                              setSeries(v);
                               // A split shows one value per group.
-                              if (e.target.value) setMeasures((all) => all.slice(0, 1));
-                            }}>
-                              <option value="">No split</option>
-                              {columns.filter((c) => c.name !== x).map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
-                            </select></label>
+                              if (v) setMeasures((all) => all.slice(0, 1));
+                            }} options={[{ value: "", label: "No split" },
+                                         ...columns.filter((c) => c.name !== x)
+                                           .map((c) => ({ value: c.name, label: c.name, hint: c.type }))]} /></label>
                         )}
                       </div>
                       {!(type === "table" && !x) && (
@@ -237,17 +233,14 @@ export function TileEditor({ dashboardId, tileId }: { dashboardId: number; tileI
                           <legend>{oneMeasure ? "Value" : "Values"}</legend>
                           {measures.map((m, i) => (
                             <div className="row measure" key={i}>
-                              <select className="auto" value={m.agg} aria-label="Calculation"
-                                      onChange={(e) => setMeasure(i, { agg: e.target.value as Aggregate })}>
-                                {AGGS.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}
-                              </select>
+                              <Select className="auto" value={m.agg} ariaLabel="Calculation"
+                                      onChange={(v) => setMeasure(i, { agg: v as Aggregate })}
+                                      options={AGGS.map((a) => ({ value: a.id, label: a.label }))} />
                               {m.agg !== "count" && (
-                                <select value={m.column ?? ""} aria-label="Column"
-                                        onChange={(e) => setMeasure(i, { column: e.target.value })}>
-                                  <option value="" disabled>Choose a column</option>
-                                  {columns.filter((c) => m.agg === "count_distinct" || NUMERIC.test(c.type))
-                                    .map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
-                                </select>
+                                <Select value={m.column ?? ""} ariaLabel="Column" placeholder="Choose a column"
+                                        onChange={(v) => setMeasure(i, { column: v })}
+                                        options={columns.filter((c) => m.agg === "count_distinct" || NUMERIC.test(c.type))
+                                          .map((c) => ({ value: c.name, label: c.name, hint: c.type }))} />
                               )}
                               <button type="button" className="icon-btn" aria-label="Remove value"
                                       onClick={() => setMeasures((all) => all.filter((_, j) => j !== i))}>
@@ -281,18 +274,19 @@ export function TileEditor({ dashboardId, tileId }: { dashboardId: number; tileI
               )}
               {type !== "table" && (
                 <label className="inline"><span>Numbers as</span>
-                  <select className="auto" value={format} onChange={(e) => setFormat(e.target.value as "number" | "percent")}>
-                    <option value="number">Numbers</option><option value="percent">Percent (0.25 → 25%)</option>
-                  </select></label>
+                  <Select className="auto" value={format} ariaLabel="Numbers as"
+                          onChange={(v) => setFormat(v as "number" | "percent")}
+                          options={[{ value: "number", label: "Numbers" },
+                                    { value: "percent", label: "Percent (0.25 → 25%)" }]} /></label>
               )}
             </section>
           )}
 
           <section className="card form">
             <label className="inline"><span>Width on the dashboard</span>
-              <select className="auto" value={width} onChange={(e) => setWidth(Number(e.target.value))}>
-                {WIDTHS.map(([w, l]) => <option key={w} value={w}>{l}</option>)}
-              </select></label>
+              <Select className="auto" value={String(width)} ariaLabel="Width on the dashboard"
+                      onChange={(v) => setWidth(Number(v))}
+                      options={WIDTHS.map(([w, l]) => ({ value: String(w), label: l }))} /></label>
           </section>
           <div className="row between">
             <span className="small muted">{problem}</span>

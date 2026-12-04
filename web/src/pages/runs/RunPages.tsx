@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { api, message, type RunInfo } from "../../api";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { api, message, type RunInfo, type RunPage, type RunQuery } from "../../api";
 import {
   absolute, type ChipStatus, duration, go, isActive as active, RunBadge, rows, StatusChip, usePolling,
   when,
 } from "../../components";
-import { count, FilterSelect, matches, SearchBox, StatusFilter, Toolbar } from "../../listing";
+import { FilterSelect, SearchBox, StatusFilter, Toolbar } from "../../listing";
+import { Pager, usePageSize } from "../../pager";
 
 function ownerName(run: RunInfo): string | null {
   return run.kind === "transformation" ? run.transformationName : run.connectionName;
@@ -69,24 +70,58 @@ export function RunsTable({ runs, showConnection = false }: {
 
 const RUN_ORDER: ChipStatus[] = ["running", "succeeded", "skipped", "failed", "cancelled"];
 
-export function RunList() {
-  const [runs, setRuns] = useState<RunInfo[] | null>(null);
+/** One page of the run history from the server; polls while a run on the page is active. */
+function useRunPage(filters: RunQuery, key: string, initialSize = 25) {
+  const [size, setSize] = usePageSize(key, initialSize);
+  const [page, setPage] = useState(0);
+  const [data, setData] = useState<RunPage | null>(null);
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const latest = useRef(0);
+  const filterKey = JSON.stringify(filters);
+  useEffect(() => setPage(0), [filterKey, size]);
+  const load = useCallback(() => {
+    const ticket = ++latest.current;
+    setBusy(true);
+    api.runPage({ ...JSON.parse(filterKey), offset: page * size, limit: size })
+      .then((result: RunPage) => {
+        if (ticket !== latest.current) return; // an answer for an older page or filter
+        setData(result);
+        setError("");
+        // Runs were deleted (or the filter shrank) under a later page: go to the last one.
+        if (!result.runs.length && page > 0 && result.total) {
+          setPage(Math.floor((result.total - 1) / size));
+        }
+      })
+      .catch((e) => { if (ticket === latest.current) setError(message(e)); })
+      .finally(() => { if (ticket === latest.current) setBusy(false); });
+  }, [filterKey, page, size]);
+  useEffect(load, [load]);
+  usePolling(load, !!data?.runs.some((r) => active(r)), 3000);
+  return { data, error, busy, reload: load,
+           pager: { page, size, total: data?.total ?? 0, onPage: setPage, onSize: setSize,
+                    busy } };
+}
+
+/** Text that settles: changes only after the person stops typing for a moment. */
+function useSettled(value: string, ms = 300) {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSettled(value), ms);
+    return () => window.clearTimeout(timer);
+  }, [value, ms]);
+  return settled;
+}
+
+export function RunList() {
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState("");
   const [trigger, setTrigger] = useState("");
   const [status, setStatus] = useState("");
-  const load = useCallback(() => {
-    api.runs(undefined, 200).then(setRuns).catch((e) => setError(message(e)));
-  }, []);
-  useEffect(load, [load]);
-  usePolling(load, !!runs?.some((r) => active(r)), 3000);
-
-  const statusOf = (r: RunInfo): ChipStatus => (r.status === "queued" ? "running" : r.status);
-  const base = (runs ?? []).filter((r) => matches(query, ownerName(r), `#${r.id}`, r.error)
-    && (!kind || r.kind === kind) && (!trigger || r.trigger === trigger));
-  const counts = count(base, statusOf);
-  const visible = base.filter((r) => !status || statusOf(r) === status);
+  const q = useSettled(query.trim());
+  const { data, error, pager } = useRunPage({ q, kind, trigger, status }, "runs");
+  const filtered = !!(q || kind || trigger || status);
+  const counts: Partial<Record<ChipStatus, number>> = data?.statusCounts ?? {};
 
   return (
     <div className="page list">
@@ -94,7 +129,7 @@ export function RunList() {
         <h1>Runs</h1>
       </header>
       {error && <div className="banner error">{error}</div>}
-      {runs === null ? <p className="muted">Loading…</p> : runs.length === 0 ? (
+      {data === null ? (!error && <p className="muted">Loading…</p>) : !filtered && data.total === 0 ? (
         <section className="card empty-state">
           <p><strong>No runs yet</strong></p>
           <p>Open a connection and press <strong>Run now</strong>.</p>
@@ -112,14 +147,31 @@ export function RunList() {
           </Toolbar>
           <StatusFilter order={RUN_ORDER} counts={counts} value={status} onChange={setStatus} />
           <div className="list-table">
-            <RunsTable runs={visible} showConnection />
-            {visible.length === 0 && <p className="list-empty">No runs match these filters.</p>}
+            <RunsTable runs={data.runs} showConnection />
+            {data.runs.length === 0 && <p className="list-empty">No runs match these filters.</p>}
+            <Pager {...pager} noun="runs" />
           </div>
-          <p className="list-foot">Showing the latest {runs.length} runs.</p>
         </>
       )}
     </div>
   );
+}
+
+/** The runs of one connection or transformation, a page at a time. `version` changes when
+ * the page above knows of a new or finished run, so the history loads again. */
+export function RunHistory({ connection, transformation, version, empty }: {
+  connection?: number;
+  transformation?: number;
+  version: string;
+  empty: ReactNode;
+}) {
+  const { data, error, pager, reload } = useRunPage({ connection, transformation },
+                                                     "run-history", 10);
+  useEffect(() => { reload(); }, [version]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (error) return <p className="error-text pad">{error}</p>;
+  if (!data) return <p className="muted pad">Loading…</p>;
+  if (!data.total) return <>{empty}</>;
+  return <><RunsTable runs={data.runs} /><Pager {...pager} noun="runs" /></>;
 }
 
 export function RunDetail({ id }: { id: number }) {

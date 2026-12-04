@@ -8,6 +8,7 @@ import { GuideButton } from "../../docs/GuideButton";
 import { type ReportPick, ReportTables } from "./ReportTables";
 import { type Pick, SheetTables } from "./SheetTables";
 import { ScheduleField } from "./ScheduleField";
+import { Select } from "../../Select";
 
 const MODES: { id: SyncMode; label: string; help: string }[] = [
   { id: "full", label: "Replace", help: "Copy the whole table every run." },
@@ -246,27 +247,27 @@ export function ConnectionEditor({ id, canManageConnectors }: {
             <label>
               <span>Source</span>
               <span className="row connector-select">
-                {source && <TypeMark type={source.type} />}
-                <select value={sourceId ?? ""} onChange={(e) => {
-                  setSourceId(Number(e.target.value) || null);
-                  setSchema(undefined);
-                  setSaved(null);
-                }}>
-                  <option value="" disabled>Choose a source</option>
-                  {sources?.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.typeTitle})</option>)}
-                </select>
+                <Select value={sourceId ? String(sourceId) : ""} placeholder="Choose a source"
+                        ariaLabel="Source" onChange={(v) => {
+                          setSourceId(Number(v) || null);
+                          setSchema(undefined);
+                          setSaved(null);
+                        }}
+                        options={(sources ?? []).map((s) => ({
+                          value: String(s.id), label: s.name, hint: s.typeTitle,
+                          icon: <TypeMark type={s.type} /> }))} />
               </span>
               {fieldErrors.sourceId && <span className="field-error">{fieldErrors.sourceId}</span>}
             </label>
             <label>
               <span>Destination</span>
               <span className="row connector-select">
-                {destination && <TypeMark type={destination.type} />}
-                <select value={destinationId ?? ""}
-                        onChange={(e) => setDestinationId(Number(e.target.value) || null)}>
-                  <option value="" disabled>Choose a destination</option>
-                  {destinations?.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-                </select>
+                <Select value={destinationId ? String(destinationId) : ""}
+                        placeholder="Choose a destination" ariaLabel="Destination"
+                        onChange={(v) => setDestinationId(Number(v) || null)}
+                        options={(destinations ?? []).map((d) => ({
+                          value: String(d.id), label: d.name, hint: d.typeTitle,
+                          icon: <TypeMark type={d.type} /> }))} />
               </span>
               {fieldErrors.destinationId && <span className="field-error">{fieldErrors.destinationId}</span>}
             </label>
@@ -295,12 +296,10 @@ export function ConnectionEditor({ id, canManageConnectors }: {
           <div className="table-tools">
             <h3>Tables</h3>
             {discovery && (discovery.schemas.length > 1 || discovery.schemaLabels) && (
-              <select aria-label="Schema" value={discovery.schema} className="auto"
-                      onChange={(e) => { setSchema(e.target.value); setSaved(null); }}>
-                {discovery.schemas.map((s) => (
-                  <option key={s} value={s}>{discovery.schemaLabels?.[s] ?? s}</option>
-                ))}
-              </select>
+              <Select ariaLabel="Schema" value={discovery.schema} className="auto"
+                      onChange={(v) => { setSchema(v); setSaved(null); }}
+                      options={discovery.schemas.map((s) => (
+                        { value: s, label: discovery.schemaLabels?.[s] ?? s }))} />
             )}
             <input className="auto" placeholder="Filter tables" value={filter}
                    onChange={(e) => setFilter(e.target.value)} aria-label="Filter tables" />
@@ -371,27 +370,23 @@ export function ConnectionEditor({ id, canManageConnectors }: {
                           </span>
                         </td>
                         <td>
-                          <select value={p.mode} disabled={!p.selected || t.supportedModes?.length === 1}
-                                  aria-label={`Mode for ${t.name}`}
-                                  onChange={(e) => update(t.name, { mode: e.target.value as SyncMode,
-                                    cursor: p.cursor ?? t.suggestedCursor })}>
-                            {MODES.filter((m) => !t.supportedModes || t.supportedModes.includes(m.id)).map((m) => (
-                              <option key={m.id} value={m.id}
-                                      disabled={m.id === "merge" && (!canMerge || !t.primaryKey.length)}>
-                                {m.label}{m.id === "merge" && !t.primaryKey.length ? " (needs a key)" : ""}
-                              </option>
-                            ))}
-                          </select>
+                          <Select value={p.mode} disabled={!p.selected || t.supportedModes?.length === 1}
+                                  ariaLabel={`Mode for ${t.name}`}
+                                  onChange={(v) => update(t.name, { mode: v as SyncMode,
+                                    cursor: p.cursor ?? t.suggestedCursor })}
+                                  options={MODES.filter((m) => !t.supportedModes || t.supportedModes.includes(m.id))
+                                    .map((m) => ({
+                                      value: m.id,
+                                      label: `${m.label}${m.id === "merge" && !t.primaryKey.length ? " (needs a key)" : ""}`,
+                                      disabled: m.id === "merge" && (!canMerge || !t.primaryKey.length) }))} />
                         </td>
                         <td>
                           {p.mode === "full" ? <span className="muted small">Not needed</span> : (
-                            <select value={p.cursor ?? ""} disabled={!p.selected}
-                                    aria-label={`Cursor for ${t.name}`}
-                                    onChange={(e) => update(t.name, { cursor: e.target.value || null })}>
-                              <option value="">Choose a column</option>
-                              {t.columns.map((c) => <option key={c.name} value={c.name}>
-                                {c.name} ({c.type.toLowerCase()})</option>)}
-                            </select>
+                            <Select value={p.cursor ?? ""} disabled={!p.selected}
+                                    ariaLabel={`Cursor for ${t.name}`} placeholder="Choose a column"
+                                    onChange={(v) => update(t.name, { cursor: v || null })}
+                                    options={t.columns.map((c) => (
+                                      { value: c.name, label: c.name, hint: c.type.toLowerCase() }))} />
                           )}
                         </td>
                       </tr>

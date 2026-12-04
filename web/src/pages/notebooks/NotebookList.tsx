@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { api, message, type NotebookSummary } from "../../api";
 import { absolute, go, when } from "../../components";
 import { matches, SearchBox, Toolbar } from "../../listing";
+import { Pager, usePaged } from "../../pager";
 
 const KIND = { sql: "SQL", python: "Python" } as const;
 
@@ -30,6 +31,7 @@ export function NotebookList() {
   );
   const [query, setQuery] = useState("");
   const visible = (rows ?? []).filter((nb) => matches(query, nb.name));
+  const { items, pager } = usePaged(visible, "notebooks", query);
   return (
     <div className="page list">
       <header className="page-head row between">
@@ -52,7 +54,7 @@ export function NotebookList() {
             <table className="table">
               <thead><tr><th>Name</th><th className="hide-sm">Cells</th><th>Changed</th></tr></thead>
               <tbody>
-                {visible.map((nb) => (
+                {items.map((nb) => (
                   <tr key={nb.id} className="clickable" onClick={() => go(`/notebooks/${nb.id}`)}>
                     <td><a className="name" href={`/notebooks/${nb.id}`}>{nb.name}</a></td>
                     <td className="hide-sm">
@@ -67,6 +69,7 @@ export function NotebookList() {
               </tbody>
             </table>
             {visible.length === 0 && <p className="list-empty">No notebooks match “{query}”.</p>}
+            <Pager {...pager} noun="notebooks" />
           </div>
         </>
       )}

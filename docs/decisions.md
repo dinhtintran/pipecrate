@@ -841,6 +841,30 @@ Pages have plain addresses (`/connections/5`, `/docs/sources/source-postgres`) i
 - Old `/#/...` addresses, such as links in earlier notifications, are rewritten to the
   path on load. Notification links now use the path form.
 
+## D-038: Pages for long lists (Accepted, 2026-12-04)
+
+- **Run history** grows without limit, so the server pages it: `GET /api/runs/page` takes
+  `offset`, `limit` (at most 200) and the filters (search, type, started by, status), and
+  returns the page, the total and the count per status for the status chips.
+- **Other lists** (sources, destinations, notifications, connections, transformations,
+  notebooks, dashboards, users) stay small and are loaded whole; the browser cuts them
+  into pages after search and filters. The pager hides itself when a list fits one short
+  page.
+- **Result grids** (SQL, notebook tables, previews) page their at most 1,000 rows, 100 per
+  page; dashboard tiles do not. CSV downloads take every row, not only the page.
+- Page sizes are remembered per list in the browser.
+
+## D-039: The app's own dropdown instead of <select> (Accepted, 2026-12-04)
+
+Every dropdown is `web/src/Select.tsx`: a button styled like a field, and a list drawn over
+the page (in light and dark mode), with a check on the chosen option, option icons and
+hints (a source's type, a column's type), groups, disabled options, and a search box for
+lists of 12 options or more. It follows the WAI-ARIA combobox pattern: arrows, Home/End,
+Enter or Space, Escape, Tab, and typing jumps to an option. The list is placed with fixed
+positioning from the button and opens upwards near the bottom of the window, so cards and
+tables with hidden overflow do not cut it off. A native `<select>` was dropped because its
+open list is drawn by the operating system and cannot follow the app's style.
+
 ## Open risks and questions
 
 | Topic | Status / next action |

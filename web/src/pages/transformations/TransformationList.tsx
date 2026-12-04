@@ -8,6 +8,7 @@ import {
   count, FilterSelect, matches, SearchBox, SortHeader, StatusFilter, Toolbar, useSorted,
 } from "../../listing";
 import { Frequency, sortRank, statusChips, statusOf } from "../connections/ConnectionPages";
+import { Pager, usePaged } from "../../pager";
 
 export const MODE_LABEL: Record<TransformMode, string> = {
   overwrite: "Replace the table", append: "Add to the table", merge: "Update by key",
@@ -33,6 +34,8 @@ export function TransformationList() {
     key === "status" ? sortRank(statusOf(t)) : key === "last" ? t.lastRun?.createdAt ?? null
       : key === "next" ? (t.paused ? null : t.nextRunAt) : t.name.toLowerCase(), []);
   const { sorted, sort, setSort } = useSorted(visible, { key: "name", dir: 1 }, pick);
+  const { items, pager } = usePaged(sorted, "transformations",
+                                    `${query}|${status}|${mode}|${sort.key}${sort.dir}`);
 
   async function run(id: number) {
     setError("");
@@ -87,7 +90,7 @@ export function TransformationList() {
                 </tr>
               </thead>
               <tbody>
-                {sorted.map((t) => (
+                {items.map((t) => (
                   <tr key={t.id}>
                     <td>
                       <a className="name" href={`/transformations/${t.id}`}>{t.name}</a>
@@ -121,6 +124,7 @@ export function TransformationList() {
               </tbody>
             </table>
             {sorted.length === 0 && <p className="list-empty">No transformations match these filters.</p>}
+            <Pager {...pager} noun="transformations" />
           </div>
           <p className="list-foot">{sorted.length} of {rows.length} transformation{rows.length === 1 ? "" : "s"}</p>
         </>

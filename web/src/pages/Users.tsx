@@ -2,6 +2,9 @@ import { Copy, Plus } from "@phosphor-icons/react";
 import { type FormEvent, useEffect, useState } from "react";
 import { api, ApiError, type ManagedUser, message, ROLE_LABEL, type Role } from "../api";
 import { absolute, when } from "../components";
+import { matches, SearchBox, Toolbar } from "../listing";
+import { Pager, usePaged } from "../pager";
+import { Select } from "../Select";
 
 const ROLE_OPTIONS: Role[] = ["viewer", "editor", "admin"];
 const USERNAME = /^[a-z][a-z0-9._-]{1,31}$/;
@@ -10,10 +13,9 @@ function RoleSelect({ label, value, onChange, disabled }: {
   label: string; value: Role; onChange: (value: Role) => void; disabled: boolean;
 }) {
   return (
-    <select className="auto" aria-label={label} value={value} disabled={disabled}
-            onChange={(event) => onChange(event.target.value as Role)}>
-      {ROLE_OPTIONS.map((role) => <option key={role} value={role}>{ROLE_LABEL[role]}</option>)}
-    </select>
+    <Select className="auto" ariaLabel={label} value={value} disabled={disabled}
+            onChange={(v) => onChange(v as Role)}
+            options={ROLE_OPTIONS.map((role) => ({ value: role, label: ROLE_LABEL[role] }))} />
   );
 }
 
@@ -61,6 +63,9 @@ export function Users({ username, onSessionChanged }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [nameError, setNameError] = useState("");
+  const [query, setQuery] = useState("");
+  const shown = (users ?? []).filter((user) => matches(query, user.username, ROLE_LABEL[user.role]));
+  const { items, pager } = usePaged(shown, "users", query);
 
   useEffect(() => { api.users().then(setUsers).catch((e) => setError(message(e))); }, []);
 
@@ -167,12 +172,17 @@ export function Users({ username, onSessionChanged }: {
           </div>
         </div>
       )}
-      {users === null ? (!error && <p className="muted">Loading…</p>) : (
+      {users === null ? (!error && <p className="muted">Loading…</p>) : (<>
+        {users.length > 10 && (
+          <Toolbar active={!!query} onClear={() => setQuery("")}>
+            <SearchBox value={query} onChange={setQuery} placeholder="Search users by name or role" />
+          </Toolbar>
+        )}
         <div className="list-table">
           <table className="table">
             <thead><tr><th>User</th><th>Role</th><th>Password</th><th>Actions</th></tr></thead>
             <tbody>
-              {users.map((user) => {
+              {items.map((user) => {
                 const role = drafts[user.id] ?? user.role;
                 const ownAccount = user.username === username;
                 return (
@@ -204,8 +214,10 @@ export function Users({ username, onSessionChanged }: {
               })}
             </tbody>
           </table>
+          {shown.length === 0 && <p className="list-empty">No users match “{query}”.</p>}
+          <Pager {...pager} noun="users" />
         </div>
-      )}
+      </>)}
     </div>
   );
 }

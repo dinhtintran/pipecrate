@@ -10,6 +10,7 @@ import { ResizeHandle, useStoredHeight } from "../../editor/ResizeHandle";
 import { offsetOf } from "../../editor/statements";
 import { ScheduleField } from "../connections/ScheduleField";
 import { ResultGrid } from "../sql/ResultGrid";
+import { Select } from "../../Select";
 
 const MODES: { id: TransformMode; label: string; help: string }[] = [
   { id: "overwrite", label: "Replace the table", help: "Each run rebuilds it from the query. Readers keep seeing the old table until the new one is ready." },
@@ -238,10 +239,10 @@ export function TransformationEditor({ id }: { id?: number }) {
                                       error={fieldErrors.schedule} />}
           <label>
             <span>Also run after a connection</span>
-            <select value={afterId ?? ""} onChange={(e) => setAfterId(Number(e.target.value) || null)}>
-              <option value="">(no)</option>
-              {connections.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
+            <Select value={afterId ? String(afterId) : ""} ariaLabel="Also run after a connection"
+                    onChange={(v) => setAfterId(Number(v) || null)}
+                    options={[{ value: "", label: "No" },
+                              ...connections.map((c) => ({ value: String(c.id), label: c.name }))]} />
             <span className="muted small">Runs every time that connection finishes loading
               successfully, so the result follows fresh data.</span>
             {fieldErrors.afterConnectionId && (

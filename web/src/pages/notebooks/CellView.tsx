@@ -5,6 +5,7 @@ import type { Ref } from "react";
 import type { Cell, CellType, SqlSchemaTree } from "../../api";
 import { ALT, CodeEditor, type EditorHandle, MOD } from "../../editor";
 import { OutputView } from "./OutputView";
+import { Select } from "../../Select";
 
 const PLACEHOLDER: Record<CellType, string> = {
   sql: "SELECT * FROM my_table LIMIT 100",
@@ -56,19 +57,15 @@ export function CellView({ cell, index, count, running, busy, pythonReady, tree,
 
       <div className="nb-main">
         <div className="nb-cell-head">
-          <select className={`lang-chip ${cell.type}`} aria-label="Cell language"
-                  value={cell.type}
-                  onChange={(e) => onChange({ type: e.target.value as CellType, output: null })}>
-            <option value="sql">SQL</option>
-            <option value="python">Python</option>
-          </select>
+          <Select className={`lang-chip ${cell.type}`} ariaLabel="Cell language" value={cell.type}
+                  onChange={(v) => onChange({ type: v as CellType, output: null })}
+                  options={[{ value: "sql", label: "SQL" }, { value: "python", label: "Python" }]} />
           {cell.type === "sql" && (
-            <select className="nb-schema" aria-label="Default schema" value={cell.schema ?? ""}
+            <Select className="nb-schema" ariaLabel="Default schema" value={cell.schema ?? ""}
                     title="Tables without a schema name are looked up here"
-                    onChange={(e) => onChange({ schema: e.target.value || null })}>
-              <option value="">No default schema</option>
-              {schemas.map((s) => <option key={s} value={s}>{s}</option>)}
-            </select>
+                    onChange={(v) => onChange({ schema: v || null })}
+                    options={[{ value: "", label: "No default schema" },
+                              ...schemas.map((s) => ({ value: s, label: s }))]} />
           )}
           {status === "ok" && cell.output && (
             <span className="nb-status ok"><CheckCircle size={13} weight="fill" aria-hidden />

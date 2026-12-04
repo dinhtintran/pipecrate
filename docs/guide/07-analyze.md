@@ -20,7 +20,8 @@ The **SQL** page queries the lakehouse with Trino's SQL dialect.
   - When text is selected, only the selection runs.
   - **Schema** lets you write `shop_orders` instead of `raw.shop_orders`.
 - **Results:**
-  - At most 1,000 rows are shown. Add a `LIMIT` or a filter to see other rows.
+  - At most 1,000 rows are returned, 100 per page (the pager under the rows changes
+    pages and the page size). Add a `LIMIT` or a filter to see other rows.
   - A query stops after 5 minutes.
   - **CSV** saves the rows shown.
 - **Errors** show the line and column in the editor, and the cursor jumps there; **Show in

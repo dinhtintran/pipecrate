@@ -2,7 +2,7 @@ import { Pause, PencilSimple, Play } from "@phosphor-icons/react";
 import { useCallback, useEffect, useState } from "react";
 import { api, message, type RunInfo, type TransformationInfo } from "../../api";
 import { at, go, isActive, usePolling } from "../../components";
-import { RunsTable } from "../runs/RunPages";
+import { RunHistory } from "../runs/RunPages";
 import { MODE_LABEL } from "./TransformationList";
 import { CodeEditor } from "../../editor";
 
@@ -14,7 +14,7 @@ export function TransformationDetail({ id }: { id: number }) {
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(() => {
-    Promise.all([api.transformation(id), api.transformationRuns(id)])
+    Promise.all([api.transformation(id), api.transformationRuns(id, 1)])
       .then(([t, r]) => { setItem(t); setRuns(r); })
       .catch((e) => setError(message(e)));
   }, [id]);
@@ -112,8 +112,9 @@ export function TransformationDetail({ id }: { id: number }) {
       <div className="grid">
         <section className="card flush">
           <div className="table-tools"><h3>Runs</h3></div>
-          {runs && runs.length ? <RunsTable runs={runs} />
-            : <p className="muted pad">No runs yet. Press <strong>Run now</strong> to create the table.</p>}
+          <RunHistory transformation={id} version={`${runs?.[0]?.id}:${runs?.[0]?.status}`}
+                      empty={<p className="muted pad">No runs yet. Press <strong>Run now</strong> to
+                        create the table.</p>} />
         </section>
         <section className="card">
           <h3>Query</h3>

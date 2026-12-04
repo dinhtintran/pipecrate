@@ -84,6 +84,6 @@
   .docs-layout { display: block; }
   .docs-sidebar { position: static; max-height: none; overflow: visible; padding: 16px 0 0; }
   .docs-topics-desktop { display: none; }
-  .docs-mobile-topics { display: block; }
+  .docs-mobile-topics, button.select.docs-mobile-topics { display: flex; }
   .docs-content { padding-top: 26px; }
 }

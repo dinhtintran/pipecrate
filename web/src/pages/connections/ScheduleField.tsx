@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useState } from "react";
 import { api, ApiError, message, type Schedule, type SchedulePreview } from "../../api";
 import { at } from "../../components";
+import { Select } from "../../Select";
 
 const EVERY = [5, 10, 15, 30, 60, 120, 180, 240, 360, 480, 720];
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -68,10 +69,9 @@ export function ScheduleField({ value, onChange, error }: {
     every: (
       <span className="row wrap">
         Every
-        <select className="auto" value={draft.minutes} aria-label="Interval"
-                onChange={(e) => update({ minutes: Number(e.target.value) })}>
-          {EVERY.map((m) => <option key={m} value={m}>{everyLabel(m)}</option>)}
-        </select>
+        <Select className="auto" value={String(draft.minutes)} ariaLabel="Interval"
+                onChange={(v) => update({ minutes: Number(v) })}
+                options={EVERY.map((m) => ({ value: String(m), label: everyLabel(m) }))} />
         <span className="muted small">counted from midnight</span>
       </span>
     ),

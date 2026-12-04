@@ -4,6 +4,7 @@ import { go, Logo, Wordmark } from "../components";
 import { chapters, docsHref, find } from "../docs/guide";
 import { Prose } from "../docs/Prose";
 import "./docs.css";
+import { Select } from "../Select";
 
 const docsPath = (topic: string, heading?: string) =>
   `/docs/${topic}${heading ? "/" + heading : ""}`;
@@ -76,12 +77,9 @@ export default function DocsPage({ topic, heading, signedIn }: {
                      aria-current={item.id === chapter.id ? "page" : undefined}>{item.title}</a>
                 ))}
               </nav>
-              <select className="docs-mobile-topics" aria-label="Documentation topic"
-                      value={chapter.id} onChange={(event) => {
-                        go(docsPath(event.target.value));
-                      }}>
-                {chapters.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
-              </select>
+              <Select className="docs-mobile-topics" ariaLabel="Documentation topic"
+                      value={chapter.id} onChange={(v) => go(docsPath(v))}
+                      options={chapters.map((item) => ({ value: item.id, label: item.title }))} />
             </>
           )}
         </aside>

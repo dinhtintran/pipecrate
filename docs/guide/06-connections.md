@@ -77,6 +77,9 @@ Each connection runs on one of these:
 - **Run history** shows the status, duration, rows per table, and the error if any. The log
   is kept with the run. Times in the log are UTC. Passwords are masked, and the last 512 KB
   is stored.
+- **The Runs page** lists every run, newest first, a page at a time. Search, the filters
+  and the status chips apply to the whole history, not only the page shown. A connection
+  or transformation page shows its own runs the same way.
 - **Full reload** drops this connection's tables in the destination and copies everything
   again. Use it after changing how tables sync.
 - **Each connection is its own pipeline**, with incremental positions stored in the

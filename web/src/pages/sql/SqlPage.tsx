@@ -12,6 +12,7 @@ import { ResizeHandle, useStoredHeight } from "../../editor/ResizeHandle";
 import { offsetOf, statements } from "../../editor/statements";
 import { ResultPanel, type SqlError } from "./ResultPanel";
 import { quoteIdent, SchemaTree } from "./SchemaTree";
+import { Select } from "../../Select";
 
 const DRAFT_KEY = "pipecrate.sql.draft";
 const STARTER = "-- Query the lakehouse. Press Ctrl+Enter (⌘+Enter) to run.\nSELECT 1";
@@ -159,11 +160,11 @@ export function SqlPage({ id }: { id?: number }) {
             tables but not change them.</p>
         </div>
         <div className="row wrap">
-          <select className="auto" aria-label="Saved queries" value={saved?.id ?? ""}
-                  onChange={(e) => go(e.target.value ? `/sql/${e.target.value}` : "/sql")}>
-            <option value="">{queries.length ? "Open a saved query…" : "No saved queries"}</option>
-            {queries.map((q) => <option key={q.id} value={q.id}>{q.name}</option>)}
-          </select>
+          <Select className="auto saved-queries" ariaLabel="Saved queries"
+                  value={saved ? String(saved.id) : ""} disabled={!queries.length}
+                  placeholder={queries.length ? "Open a saved query…" : "No saved queries"}
+                  onChange={(v) => go(v ? `/sql/${v}` : "/sql")}
+                  options={queries.map((q) => ({ value: String(q.id), label: q.name }))} />
           {saved && <button onClick={() => go("/sql")}><Plus size={14} aria-hidden />New query</button>}
         </div>
       </header>
@@ -184,11 +185,10 @@ export function SqlPage({ id }: { id?: number }) {
               <span className="sep" aria-hidden />
               <label className="field-inline">
                 <span>Schema</span>
-                <select value={schema ?? ""} onChange={(e) => setSchema(e.target.value || null)}
-                        title="Tables without a schema name are looked up here">
-                  <option value="">(none)</option>
-                  {tree?.schemas.map((s) => <option key={s.name}>{s.name}</option>)}
-                </select>
+                <Select value={schema ?? ""} onChange={(v) => setSchema(v || null)} ariaLabel="Schema"
+                        title="Tables without a schema name are looked up here"
+                        options={[{ value: "", label: "(none)" },
+                                  ...(tree?.schemas ?? []).map((s) => ({ value: s.name, label: s.name }))]} />
               </label>
               <span className="grow-right row">
                 {saved && <button className="ghost" disabled={!dirty} onClick={() => save(false)}>

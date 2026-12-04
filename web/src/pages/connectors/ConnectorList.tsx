@@ -8,6 +8,7 @@ import {
 } from "../../components";
 import { count, FilterSelect, matches, SearchBox, StatusFilter, Toolbar } from "../../listing";
 import { KINDS } from "./kinds";
+import { Pager, usePaged } from "../../pager";
 
 export function ConnectorList({ of }: { of: ConnectorKind }) {
   const meta = KINDS[of];
@@ -58,6 +59,7 @@ export function ConnectorList({ of }: { of: ConnectorKind }) {
     && (!type || d.type === type));
   const counts = count(base, statusOf);
   const visible = base.filter((d) => !status || statusOf(d) === status);
+  const { items, pager } = usePaged(visible, of, `${query}|${type}|${status}`);
   const types = [...new Map((rows ?? []).map((d) => [d.type, d.typeTitle])).entries()]
     .map(([value, label]) => ({ value, label }));
   const platform = of === "destinations" ? catalog?.platform : null;
@@ -98,7 +100,7 @@ export function ConnectorList({ of }: { of: ConnectorKind }) {
                   <th>Status</th><th className="hide-sm">{channels ? "Last message" : "Last checked"}</th><th /></tr>
               </thead>
               <tbody>
-                {visible.map((d) => (
+                {items.map((d) => (
                   <tr key={d.id}>
                     <td>
                       <a className="name-cell" href={`/${of}/${d.id}`}>
@@ -131,6 +133,7 @@ export function ConnectorList({ of }: { of: ConnectorKind }) {
               </tbody>
             </table>
             {visible.length === 0 && <p className="list-empty">Nothing matches these filters.</p>}
+            <Pager {...pager} noun={of === "channels" ? "channels" : of} />
           </div>
         </>
       )}

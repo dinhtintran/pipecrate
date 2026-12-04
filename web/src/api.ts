@@ -374,6 +374,25 @@ export class ApiError extends Error {
   }
 }
 
+export interface RunQuery {
+  offset?: number;
+  limit?: number;
+  connection?: number;
+  transformation?: number;
+  kind?: string;
+  trigger?: string;
+  status?: string;
+  q?: string;
+}
+export interface RunPage {
+  runs: RunInfo[];
+  total: number;
+  /** Runs in each status (queued ones count as running), without the status filter. */
+  statusCounts: Record<"running" | "succeeded" | "skipped" | "failed" | "cancelled", number>;
+  offset: number;
+  limit: number;
+}
+
 export const SESSION_EXPIRED = "pipecrate:session-expired";
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -441,6 +460,13 @@ export const api = {
   runs: (connectionId?: number, limit = 50) =>
     request<RunInfo[]>("GET", `/api/runs?limit=${limit}`
       + (connectionId ? `&connection=${connectionId}` : "")),
+  runPage: (query: RunQuery) => {
+    const params = new URLSearchParams();
+    for (const [key, value] of Object.entries(query)) {
+      if (value !== undefined && value !== null && value !== "") params.set(key, String(value));
+    }
+    return request<RunPage>("GET", `/api/runs/page?${params}`);
+  },
   run: (id: number) => request<RunInfo>("GET", `/api/runs/${id}`),
   cancelRun: (id: number) => request<RunInfo>("POST", `/api/runs/${id}/cancel`),
   pause: (id: number) => request<ConnectionInfo>("POST", `/api/connections/${id}/pause`),

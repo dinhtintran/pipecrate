@@ -1,4 +1,6 @@
+import { useEffect, useMemo, useRef } from "react";
 import type { SqlColumn } from "../../api";
+import { Pager, usePaged } from "../../pager";
 
 /** What the grid needs: SQL results and notebook tables both have it. */
 type Grid = { columns: SqlColumn[]; rows: unknown[][] };
@@ -28,7 +30,17 @@ export function downloadCsv(result: Grid, name: string) {
   URL.revokeObjectURL(url);
 }
 
-export function ResultGrid({ result }: { result: Grid }) {
+const GRID_SIZES = [50, 100, 250, 500];
+
+/** The rows of a result, a page at a time (`paged`: off where space is short, like tiles). */
+export function ResultGrid({ result, paged = true }: { result: Grid; paged?: boolean }) {
+  // A new result starts on its first page.
+  const runId = useMemo(() => Math.random().toString(36), [result]);
+  const { items, offset, pager } = usePaged(result.rows, "result", runId, 100, GRID_SIZES);
+  const rows = paged ? items : result.rows;
+  const first = paged ? offset : 0;
+  const scroller = useRef<HTMLDivElement>(null);
+  useEffect(() => { scroller.current?.scrollTo({ top: 0 }); }, [first]);
   if (result.columns.length === 0) {
     return <p className="muted pad grid-empty">The statement ran and returned no columns.</p>;
   }
@@ -37,8 +49,8 @@ export function ResultGrid({ result }: { result: Grid }) {
   }
   // Decimals arrive as text (to keep their precision); align them by their column's type.
   const numeric = result.columns.map((c) => NUMERIC.test(c.type));
-  return (
-    <div className="grid-scroll">
+  return (<>
+    <div className="grid-scroll" ref={scroller}>
       <table className="table result-grid">
         <thead>
           <tr>
@@ -49,9 +61,9 @@ export function ResultGrid({ result }: { result: Grid }) {
           </tr>
         </thead>
         <tbody>
-          {result.rows.map((row, r) => (
-            <tr key={r}>
-              <td className="num rownum">{r + 1}</td>
+          {rows.map((row, r) => (
+            <tr key={first + r}>
+              <td className="num rownum">{first + r + 1}</td>
               {row.map((v, c) => {
                 const shown = text(v);
                 return (
@@ -67,5 +79,6 @@ export function ResultGrid({ result }: { result: Grid }) {
         </tbody>
       </table>
     </div>
-  );
+    {paged && <Pager {...pager} noun="rows" />}
+  </>);
 }

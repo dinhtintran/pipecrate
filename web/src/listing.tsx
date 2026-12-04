@@ -1,6 +1,7 @@
 import { CaretDown, CaretUp, CaretUpDown, MagnifyingGlass } from "@phosphor-icons/react";
 import { type ReactNode, useMemo, useState } from "react";
 import { type ChipStatus, StatusChip } from "./components";
+import { Select } from "./Select";
 
 /** Search box, filter dropdowns and "Clear all" above a list. */
 export function Toolbar({ children, onClear, active }: {
@@ -31,11 +32,9 @@ export function FilterSelect({ label, value, options, onChange }: {
   onChange: (v: string) => void;
 }) {
   return (
-    <select className={`filter${value ? " set" : ""}`} value={value} aria-label={label}
-            onChange={(e) => onChange(e.target.value)}>
-      <option value="">{label}</option>
-      {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-    </select>
+    <Select className={`filter${value ? " set" : ""}`} value={value} ariaLabel={label}
+            display={value ? undefined : label} onChange={onChange}
+            options={[{ value: "", label: "Any" }, ...options]} />
   );
 }
 

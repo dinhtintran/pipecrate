@@ -7,7 +7,8 @@ import {
 import {
   count, FilterSelect, matches, SearchBox, SortHeader, StatusFilter, Toolbar, useSorted,
 } from "../../listing";
-import { RunsTable } from "../runs/RunPages";
+import { RunHistory } from "../runs/RunPages";
+import { Pager, usePaged } from "../../pager";
 
 const MODE_LABEL = { full: "Replace", append: "Append", merge: "Upsert" } as const;
 
@@ -66,6 +67,8 @@ export function ConnectionList({ canManageConnectors }: { canManageConnectors: b
     key === "status" ? sortRank(statusOf(c)) : key === "last" ? c.lastRun?.createdAt ?? null
       : key === "next" ? (c.paused ? null : c.nextRunAt) : c.name.toLowerCase(), []);
   const { sorted, sort, setSort } = useSorted(visible, { key: "name", dir: 1 }, pick);
+  const { items, pager } = usePaged(sorted, "connections",
+                                    `${query}|${status}|${source}|${destination}|${sort.key}${sort.dir}`);
   const options = (pickRef: (c: ConnectionInfo) => { id: number; name: string }) =>
     [...new Map((rows ?? []).map((c) => [pickRef(c).id, pickRef(c).name])).entries()]
       .map(([id, name]) => ({ value: String(id), label: name }));
@@ -122,7 +125,7 @@ export function ConnectionList({ canManageConnectors }: { canManageConnectors: b
                 </tr>
               </thead>
               <tbody>
-                {sorted.map((c) => (
+                {items.map((c) => (
                   <tr key={c.id}>
                     <td>
                       <a className="name" href={`/connections/${c.id}`}>{c.name}</a>
@@ -152,6 +155,7 @@ export function ConnectionList({ canManageConnectors }: { canManageConnectors: b
               </tbody>
             </table>
             {sorted.length === 0 && <p className="list-empty">No connections match these filters.</p>}
+            <Pager {...pager} noun="connections" />
           </div>
           <p className="list-foot">{sorted.length} of {rows.length} connection{rows.length === 1 ? "" : "s"}</p>
         </>
@@ -170,7 +174,7 @@ export function ConnectionDetail({ id, canManageConnectors }: {
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(() => {
-    Promise.all([api.connection(id), api.runs(id, 25)])
+    Promise.all([api.connection(id), api.runs(id, 1)])
       .then(([c, r]) => { setConnection(c); setRuns(r); })
       .catch((e) => setError(message(e)));
   }, [id]);
@@ -279,8 +283,9 @@ export function ConnectionDetail({ id, canManageConnectors }: {
       <div className="grid">
         <section className="card flush">
           <div className="table-tools"><h3>Runs</h3></div>
-          {runs && runs.length ? <RunsTable runs={runs} />
-            : <p className="muted pad">No runs yet. Press <strong>Run now</strong> to copy the data.</p>}
+          <RunHistory connection={id} version={`${runs?.[0]?.id}:${runs?.[0]?.status}`}
+                      empty={<p className="muted pad">No runs yet. Press <strong>Run now</strong> to
+                        copy the data.</p>} />
         </section>
         <section className="card">
           <h3>Tables ({config.tables.length})</h3>

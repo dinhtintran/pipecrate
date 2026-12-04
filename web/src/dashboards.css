@@ -56,7 +56,6 @@
 .type-picker button.on svg { color: var(--accent); }
 .measures { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
 .measures legend { font-weight: 500; font-size: 13px; color: var(--text-2); margin-bottom: 6px; }
-.measure select:not(.auto) { flex: 1; }
 .measures > .small-btn { align-self: flex-start; }
 .options { gap: 16px; }
 input.narrow-num { width: 90px; min-width: 0; }

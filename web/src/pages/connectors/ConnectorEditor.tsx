@@ -8,6 +8,7 @@ import { GuideButton } from "../../docs/GuideButton";
 import { FilePicker } from "../../FilePicker";
 import { KINDS } from "./kinds";
 import { setAddress } from "../../router";
+import { Select } from "../../Select";
 
 type Busy = "" | "testing" | "saving" | "deleting" | "sending" | "finding";
 // Fields a platform destination still asks for; the platform supplies everything else.
@@ -242,13 +243,11 @@ export function ConnectorEditor({ of, type, id }: {
                   <span>{f.label}{!f.required && f.default === null && !platformDb
                     && <span className="muted"> (optional)</span>}</span>
                   {platformDb ? (
-                    <select value={value} onChange={(e) => set(e.target.value)}>
-                      {catalog.platform!.databases.map((db) => <option key={db}>{db}</option>)}
-                    </select>
+                    <Select value={value} onChange={set} ariaLabel={f.label}
+                            options={catalog.platform!.databases.map((db) => ({ value: db, label: db }))} />
                   ) : f.kind === "select" ? (
-                    <select value={value} onChange={(e) => set(e.target.value)}>
-                      {f.options.map((o) => <option key={o}>{o}</option>)}
-                    </select>
+                    <Select value={value} onChange={set} ariaLabel={f.label}
+                            options={f.options.map((o) => ({ value: o, label: o }))} />
                   ) : f.kind === "textarea" ? (
                     <textarea className="plain-textarea mono" rows={5} value={value}
                               placeholder={f.placeholder} spellCheck={false}
