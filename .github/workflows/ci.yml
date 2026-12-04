@@ -1,0 +1,103 @@
+# Checks every pull request into dev or main, and every push to them.
+# Branch protection requires the "CI ok" job, which passes only when all the others pass.
+name: CI
+
+on:
+  pull_request:
+    branches: [dev, main]
+  push:
+    branches: [dev, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    name: Python (lint, unit tests)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.13" # the Python of the app image
+          enable-cache: true
+      - name: Install (exactly as locked)
+        run: uv sync --locked
+      - name: Lint
+        run: uv run ruff check src tests
+      - name: Unit tests
+        run: uv run pytest -q
+
+  web:
+    name: Web (types, build)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22.21.0" # the Node of the image's web stage
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install (exactly as locked)
+        run: npm ci
+      - name: Type check and build
+        run: npm run build
+
+  images:
+    name: Docker images and Compose file
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build the app image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          push: false
+          tags: pipecrate:ci
+          cache-from: type=gha,scope=app
+          cache-to: type=gha,scope=app,mode=max
+      - name: Build the notebooks image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: deploy/notebooks
+          push: false
+          tags: pipecrate-notebooks:ci
+          cache-from: type=gha,scope=notebooks
+          cache-to: type=gha,scope=notebooks,mode=max
+      - name: Check the Compose file
+        # Throwaway values: only the file's structure is checked, nothing is started.
+        env:
+          POSTGRES_PASSWORD: ci
+          PIPECRATE_ADMIN_PASSWORD: ci
+          PIPECRATE_SECRET_KEY: ci-secret-key-that-is-long-enough
+          LAKEKEEPER_ENCRYPTION_KEY: ci
+          NOTEBOOK_TOKEN: ci
+          S3_ACCESS_KEY: ci
+          S3_SECRET_KEY: ci
+        run: docker compose -f deploy/compose.yaml config --quiet
+
+  ok:
+    name: CI ok
+    if: always()
+    needs: [python, web, images]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Every check passed
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')
+        run: |
+          echo "Some checks did not pass: ${{ join(needs.*.result, ', ') }}"
+          exit 1
+      - run: echo "All checks passed."

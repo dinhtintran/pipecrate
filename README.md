@@ -76,6 +76,34 @@ cd web && npm install && npm run dev   # UI with hot reload on :5175, proxies to
 | `tests/app/`, `tests/integration/` | Unit tests; Docker tests against `deploy/compose.yaml` |
 | `docs/` | Architecture and roadmap, decisions, user guide |
 
+### Branches and pull requests
+
+```
+feature/…, fix/…  ──PR──▶  dev  ──PR (release)──▶  main
+                             ▲                        │
+                             └──── merge main back ◀──┘  (after a hotfix)
+```
+
+- **`main`** is what people install: always releasable. It changes only through a pull
+  request from `dev` (a release) or from `hotfix/…`.
+- **`dev`** is where finished work comes together. It is the default branch, so pull
+  requests target it unless you choose otherwise.
+- **Work** happens on short branches from `dev`: `feature/<what>`, `fix/<what>`,
+  `docs/<what>`, `chore/<what>`. Open a pull request into `dev`; **squash** it when merging
+  (one commit per change on `dev`). The branch is deleted after the merge.
+- **Release:** open a pull request from `dev` into `main` and merge it with a **merge
+  commit** (not squash), so `main` and `dev` keep the same commits. Run the integration
+  tests first (Actions → *Integration tests* → Run workflow).
+- **Hotfix:** branch `hotfix/<what>` from `main`, pull request into `main`, then merge `main`
+  back into `dev`.
+
+**Checks:** every pull request into `dev` or `main` runs CI (`.github/workflows/ci.yml`):
+Ruff and the unit tests, the UI type check and build, both Docker images and the Compose
+file. Both branches require the **CI ok** check, a pull request, and resolved review
+comments; force pushes and deleting them are blocked. `main` also requires the branch to be
+up to date with `main` before merging, and the rules apply to admins too. Dependabot opens
+weekly, grouped update pull requests into `dev`.
+
 The earlier project generator ("factory") and its wizard were removed (D-021). They are
 kept in Git under the tag `factory-final-m4`.
 

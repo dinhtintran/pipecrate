@@ -1,0 +1,38 @@
+# The Docker integration tests start the whole platform (Compose) once per test file, so
+# they are slow. Run them by hand from the Actions tab, e.g. before merging dev into main.
+name: Integration tests
+
+on:
+  workflow_dispatch:
+    inputs:
+      select:
+        description: "Only tests whose name matches this pytest -k expression (empty: all)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: integration-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  integration:
+    name: Integration (Docker)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.13"
+          enable-cache: true
+      - run: uv sync --locked
+      - name: Integration tests
+        env:
+          SELECT: ${{ inputs.select }}
+        run: uv run pytest -m integration tests/integration -v ${SELECT:+-k "$SELECT"}
+      - name: Containers left behind (on failure)
+        if: failure()
+        run: docker ps -a

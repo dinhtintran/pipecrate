@@ -865,6 +865,28 @@ positioning from the button and opens upwards near the bottom of the window, so 
 tables with hidden overflow do not cut it off. A native `<select>` was dropped because its
 open list is drawn by the operating system and cannot follow the app's style.
 
+## D-040: Two long-lived branches, CI on every pull request (Accepted, 2026-12-04)
+
+- **Branches:** `main` (releasable, what people install) and `dev` (integration, the
+  default branch). Work goes through short `feature/`, `fix/`, `docs/`, `chore/` branches
+  into `dev` (squash), releases from `dev` into `main` (merge commit, so the two keep the
+  same history), hotfixes from `main` and back into `dev`. Linear history is not required
+  on `main`, because releases are merge commits.
+- **CI** (`.github/workflows/ci.yml`) on pull requests into and pushes to `dev` and `main`:
+  `uv sync --locked`, `ruff check`, unit tests; `npm ci`, type check and build; both images
+  built with Buildx (GitHub Actions cache) and `docker compose config`. A final **CI ok**
+  job fails when any job did not pass; it is the one required check, so adding a job does
+  not need a settings change. Actions are pinned to commit SHAs; the token is read-only.
+- **Integration tests** (Docker, whole stack) run by hand (`integration.yml`), e.g. before a
+  release: they take long and need many containers.
+- **Protection:** both branches need a pull request, the **CI ok** check and resolved
+  conversations, and cannot be force-pushed or deleted. `main` also needs the branch up to
+  date, and its rules apply to admins. No approval count is required while there is one
+  maintainer (GitHub does not let authors approve their own pull requests); raise it when
+  others join. Merged branches are deleted.
+- **Formatting:** `ruff format` is not enforced yet; adopting it is one large reformatting
+  commit, to do on its own.
+
 ## Open risks and questions
 
 | Topic | Status / next action |
