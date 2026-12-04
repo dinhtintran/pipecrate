@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, message, type RunInfo } from "../../api";
 import {
-  absolute, type ChipStatus, duration, isActive as active, RunBadge, rows, StatusChip, usePolling,
+  absolute, type ChipStatus, duration, go, isActive as active, RunBadge, rows, StatusChip, usePolling,
   when,
 } from "../../components";
 import { count, FilterSelect, matches, SearchBox, StatusFilter, Toolbar } from "../../listing";
@@ -12,8 +12,8 @@ function ownerName(run: RunInfo): string | null {
 
 function ownerLink(run: RunInfo): string {
   return run.kind === "transformation"
-    ? `#/transformations/${run.transformationId}`
-    : `#/connections/${run.connectionId}`;
+    ? `/transformations/${run.transformationId}`
+    : `/connections/${run.connectionId}`;
 }
 
 const TRIGGER: Record<string, string> = {
@@ -38,9 +38,9 @@ export function RunsTable({ runs, showConnection = false }: {
       </thead>
       <tbody>
         {runs.map((r) => (
-          <tr key={r.id} className="clickable" onClick={() => { window.location.hash = `#/runs/${r.id}`; }}>
+          <tr key={r.id} className="clickable" onClick={() => go(`/runs/${r.id}`)}>
             <td>
-              <a className="name" href={`#/runs/${r.id}`}>#{r.id}</a>
+              <a className="name" href={`/runs/${r.id}`}>#{r.id}</a>
               {r.fullReload && <span className="tag small-badge">Full reload</span>}
               <span className="cell-sub">{TRIGGER_SHORT[r.trigger] ?? r.trigger}</span>
             </td>

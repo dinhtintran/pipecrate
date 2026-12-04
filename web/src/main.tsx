@@ -7,6 +7,9 @@ import "./dashboards.css";
 import "./editor/editor.css";
 import "./pages/sql/sql.css";
 import "./pages/notebooks/notebook.css";
+import { startRouter } from "./router";
+
+startRouter();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

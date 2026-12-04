@@ -91,7 +91,7 @@ def test_slack_send_escapes_and_reports_errors(monkeypatch):
     sent: list[dict] = []
     monkeypatch.setattr(slack, "post_json", lambda url, p: (sent.append(p), (200, "ok"))[1])
     SlackChannel().send({}, {"webhookUrl": HOOK},
-                        Message("A <b> failed", "x & y", url="https://pc.example/#/runs/1"))
+                        Message("A <b> failed", "x & y", url="https://pc.example/runs/1"))
     assert sent[0]["text"].startswith(":x: *A &lt;b&gt; failed*\nx &amp; y\n<https://pc")
     monkeypatch.setattr(slack, "post_json", lambda url, p: (410, "channel_is_archived"))
     with pytest.raises(DeliveryError, match="archived"):

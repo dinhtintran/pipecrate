@@ -6,6 +6,7 @@ import {
   api, ApiError, message, type SavedQuery, type SqlResult, type SqlSchemaTree,
 } from "../../api";
 import { go } from "../../components";
+import { setAddress } from "../../router";
 import { ALT, CodeEditor, type EditorHandle, MOD } from "../../editor";
 import { ResizeHandle, useStoredHeight } from "../../editor/ResizeHandle";
 import { offsetOf, statements } from "../../editor/statements";
@@ -126,7 +127,7 @@ export function SqlPage({ id }: { id?: number }) {
       setNaming("");
       setQueries(await api.queries());
       setNotice(`Saved as "${result.name}".`);
-      if (!saved || asNew) window.history.replaceState(null, "", `#/sql/${result.id}`);
+      if (!saved || asNew) setAddress(`/sql/${result.id}`);
     } catch (e) {
       setError({ message: message(e) });
     }
@@ -137,7 +138,7 @@ export function SqlPage({ id }: { id?: number }) {
     try {
       await api.deleteQuery(saved.id);
       setConfirmDelete(false);
-      go("#/sql");
+      go("/sql");
     } catch (e) {
       setError({ message: message(e) });
     }
@@ -159,11 +160,11 @@ export function SqlPage({ id }: { id?: number }) {
         </div>
         <div className="row wrap">
           <select className="auto" aria-label="Saved queries" value={saved?.id ?? ""}
-                  onChange={(e) => go(e.target.value ? `#/sql/${e.target.value}` : "#/sql")}>
+                  onChange={(e) => go(e.target.value ? `/sql/${e.target.value}` : "/sql")}>
             <option value="">{queries.length ? "Open a saved query…" : "No saved queries"}</option>
             {queries.map((q) => <option key={q.id} value={q.id}>{q.name}</option>)}
           </select>
-          {saved && <button onClick={() => go("#/sql")}><Plus size={14} aria-hidden />New query</button>}
+          {saved && <button onClick={() => go("/sql")}><Plus size={14} aria-hidden />New query</button>}
         </div>
       </header>
 

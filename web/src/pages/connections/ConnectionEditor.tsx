@@ -198,7 +198,7 @@ export function ConnectionEditor({ id, canManageConnectors }: {
     };
     try {
       const result = id ? await api.updateConnection(id, body) : await api.createConnection(body);
-      go(`#/connections/${result.id}`);
+      go(`/connections/${result.id}`);
     } catch (e) {
       setError(message(e));
       if (e instanceof ApiError) setFieldErrors(e.fields);
@@ -210,15 +210,15 @@ export function ConnectionEditor({ id, canManageConnectors }: {
   if (sources && destinations && (!sources.length || !destinations.length)) {
     return (
       <div className="page narrow">
-        <a href="#/connections" className="back">← Connections</a>
+        <a href="/connections" className="back">← Connections</a>
         <h1>New connection</h1>
         <section className="card empty-state">
           <p>A connection needs a source and a destination first.</p>
           {canManageConnectors ? (
             <div className="row wrap">
-              {!sources.length && <button className="primary" onClick={() => go("#/sources/new")}>
+              {!sources.length && <button className="primary" onClick={() => go("/sources/new")}>
                 Add a source</button>}
-              {!destinations.length && <button onClick={() => go("#/destinations/new")}>
+              {!destinations.length && <button onClick={() => go("/destinations/new")}>
                 Add a destination</button>}
             </div>
           ) : <p>Ask an admin to set up the missing connector.</p>}
@@ -230,7 +230,7 @@ export function ConnectionEditor({ id, canManageConnectors }: {
   return (
     <div className="page">
       <header className="page-head">
-        <a href={id ? `#/connections/${id}` : "#/connections"} className="back">
+        <a href={id ? `/connections/${id}` : "/connections"} className="back">
           ← {id ? "Connection" : "Connections"}</a>
         <div className="row wrap">
           <h1>{id ? "Edit connection" : "New connection"}</h1>

@@ -65,7 +65,7 @@ export function ConnectorList({ of }: { of: ConnectorKind }) {
     <div className="page list">
       <header className="page-head row between">
         <h1>{meta.title}</h1>
-        <button className="primary" onClick={() => go(`#/${of}/new`)}><Plus size={15} weight="bold" aria-hidden />Add {meta.singular}</button>
+        <button className="primary" onClick={() => go(`/${of}/new`)}><Plus size={15} weight="bold" aria-hidden />Add {meta.singular}</button>
       </header>
       {error && <div className="banner error">{error}</div>}
       {notice && <div className="banner ok" role="status">{notice}</div>}
@@ -75,11 +75,11 @@ export function ConnectorList({ of }: { of: ConnectorKind }) {
           <p>{meta.emptyText}</p>
           <div className="row">
             {platform && (
-              <button className="primary" onClick={() => go("#/destinations/new/postgres")}>
+              <button className="primary" onClick={() => go("/destinations/new/postgres")}>
                 Use this platform's PostgreSQL
               </button>
             )}
-            <button onClick={() => go(`#/${of}/new`)}>Choose a {meta.singular}</button>
+            <button onClick={() => go(`/${of}/new`)}>Choose a {meta.singular}</button>
           </div>
         </section>
       ) : (
@@ -101,7 +101,7 @@ export function ConnectorList({ of }: { of: ConnectorKind }) {
                 {visible.map((d) => (
                   <tr key={d.id}>
                     <td>
-                      <a className="name-cell" href={`#/${of}/${d.id}`}>
+                      <a className="name-cell" href={`/${of}/${d.id}`}>
                         <TypeMark type={d.type} />
                         <span><strong className="name">{d.name}</strong>
                           <span className="cell-sub">{d.typeTitle}</span></span>
@@ -124,7 +124,7 @@ export function ConnectorList({ of }: { of: ConnectorKind }) {
                         {testing === d.id ? (channels ? "Sending…" : "Testing…")
                           : channels ? "Send test" : "Test"}
                       </button>
-                      <button className="small-btn" onClick={() => go(`#/${of}/${d.id}`)}>Edit</button>
+                      <button className="small-btn" onClick={() => go(`/${of}/${d.id}`)}>Edit</button>
                     </td>
                   </tr>
                 ))}
@@ -149,7 +149,7 @@ export function ConnectorPicker({ of }: { of: ConnectorKind }) {
   return (
     <div className="page">
       <header className="page-head">
-        <a href={`#/${of}`} className="back">← {meta.title}</a>
+        <a href={`/${of}`} className="back">← {meta.title}</a>
         <h1>Add a {meta.singular}</h1>
         <p className="muted">{meta.pickBlurb}</p>
       </header>
@@ -157,7 +157,7 @@ export function ConnectorPicker({ of }: { of: ConnectorKind }) {
       <div className="type-grid">
         {catalog?.types.map((t) => (
           <button key={t.id} className="type-card" disabled={!t.available}
-                  onClick={() => go(`#/${of}/new/${t.id}`)}>
+                  onClick={() => go(`/${of}/new/${t.id}`)}>
             <TypeMark type={t.id} />
             <span className="type-title">
               {t.title} {!t.available && <span className="soon">Soon</span>}

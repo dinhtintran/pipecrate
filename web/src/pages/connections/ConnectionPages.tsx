@@ -39,7 +39,7 @@ function ConnectorRef({ kind, connector, linked }: {
   kind: "sources" | "destinations"; connector: ConnectionInfo["source"]; linked: boolean;
 }) {
   const content = <><TypeMark type={connector.type} />{connector.name}</>;
-  return linked ? <a className="ref" href={`#/${kind}/${connector.id}`}>{content}</a>
+  return linked ? <a className="ref" href={`/${kind}/${connector.id}`}>{content}</a>
     : <span className="ref">{content}</span>;
 }
 
@@ -85,14 +85,14 @@ export function ConnectionList({ canManageConnectors }: { canManageConnectors: b
     <div className="page list">
       <header className="page-head row between">
         <h1>Connections</h1>
-        <button className="primary" onClick={() => go("#/connections/new")}><Plus size={15} weight="bold" aria-hidden />Create connection</button>
+        <button className="primary" onClick={() => go("/connections/new")}><Plus size={15} weight="bold" aria-hidden />Create connection</button>
       </header>
       {error && <div className="banner error">{error}</div>}
       {rows === null ? <p className="muted">Loading…</p> : rows.length === 0 ? (
         <section className="card empty-state">
           <p><strong>No connections yet</strong></p>
           <p>A connection copies tables from a source into a destination, on a schedule.</p>
-          <button className="primary" onClick={() => go("#/connections/new")}><Plus size={15} weight="bold" aria-hidden />Create connection</button>
+          <button className="primary" onClick={() => go("/connections/new")}><Plus size={15} weight="bold" aria-hidden />Create connection</button>
         </section>
       ) : (
         <>
@@ -125,7 +125,7 @@ export function ConnectionList({ canManageConnectors }: { canManageConnectors: b
                 {sorted.map((c) => (
                   <tr key={c.id}>
                     <td>
-                      <a className="name" href={`#/connections/${c.id}`}>{c.name}</a>
+                      <a className="name" href={`/connections/${c.id}`}>{c.name}</a>
                       <span className="tags">
                         <span className="tag">{c.config.tables.length} table{c.config.tables.length === 1 ? "" : "s"}</span>
                         {c.config.tablePrefix && <span className="tag mono">{c.config.tablePrefix}</span>}
@@ -200,7 +200,7 @@ export function ConnectionDetail({ id, canManageConnectors }: {
   return (
     <div className="page">
       <header className="page-head">
-        <a href="#/connections" className="back">← Connections</a>
+        <a href="/connections" className="back">← Connections</a>
         <div className="row between wrap">
           <div className="stack-sm">
             <h1>{connection.name}</h1>
@@ -215,7 +215,7 @@ export function ConnectionDetail({ id, canManageConnectors }: {
             </div>
           </div>
           <div className="row wrap">
-            <button onClick={() => go(`#/connections/${id}/edit`)} disabled={active}><PencilSimple size={15} aria-hidden />Edit</button>
+            <button onClick={() => go(`/connections/${id}/edit`)} disabled={active}><PencilSimple size={15} aria-hidden />Edit</button>
             {active ? (
               <button className="danger" disabled={busy} onClick={() => setConfirm("cancel")}>
                 Cancel run…</button>
@@ -271,7 +271,7 @@ export function ConnectionDetail({ id, canManageConnectors }: {
           ) : (
             <button disabled={busy} onClick={() => act(() => api.pause(id))}><Pause size={14} weight="fill" aria-hidden />Pause</button>
           ))}
-          <button onClick={() => go(`#/connections/${id}/edit`)} disabled={active}>
+          <button onClick={() => go(`/connections/${id}/edit`)} disabled={active}>
             Change schedule</button>
         </div>
       </section>
@@ -314,7 +314,7 @@ export function ConnectionDetail({ id, canManageConnectors }: {
               <button className="danger solid" disabled={busy}
                       onClick={() => act(async () => {
                         await api.deleteConnection(id);
-                        go("#/connections");
+                        go("/connections");
                       })}>Delete permanently</button>
             </div>
           )}

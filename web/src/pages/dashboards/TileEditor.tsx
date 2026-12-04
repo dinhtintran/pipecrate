@@ -135,7 +135,7 @@ export function TileEditor({ dashboardId, tileId }: { dashboardId: number; tileI
     try {
       if (tileId) await api.updateTile(dashboardId, tileId, body);
       else await api.addTile(dashboardId, body);
-      go(`#/dashboards/${dashboardId}`);
+      go(`/dashboards/${dashboardId}`);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : message(e));
       setBusy(false);
@@ -147,7 +147,7 @@ export function TileEditor({ dashboardId, tileId }: { dashboardId: number; tileI
   return (
     <div className="page wide">
       <header className="page-head">
-        <a href={`#/dashboards/${dashboardId}`} className="back">← Dashboard</a>
+        <a href={`/dashboards/${dashboardId}`} className="back">← Dashboard</a>
         <h1>{tileId ? "Edit tile" : "Add tile"}</h1>
       </header>
       {error && <div className="banner error" role="alert">{error}</div>}
@@ -297,7 +297,7 @@ export function TileEditor({ dashboardId, tileId }: { dashboardId: number; tileI
           <div className="row between">
             <span className="small muted">{problem}</span>
             <span className="row">
-              <button type="button" onClick={() => go(`#/dashboards/${dashboardId}`)}>Cancel</button>
+              <button type="button" onClick={() => go(`/dashboards/${dashboardId}`)}>Cancel</button>
               <button className="primary" disabled={busy || !!problem}>
                 {busy ? "Saving…" : tileId ? "Save tile" : "Add to dashboard"}</button>
             </span>

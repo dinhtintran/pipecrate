@@ -55,7 +55,7 @@ export default function GuidePanel({ trail }: { trail: string[] }) {
           <Prose markdown={sectionBody(place)} link={(target) => ({
             href: docsHref(target), onClick: () => guide.follow(target),
           })} />
-        ) : <p className="muted">This part of the guide was not found. Open <a href="#/docs">Docs</a>.</p>}
+        ) : <p className="muted">This part of the guide was not found. Open <a href="/docs">Docs</a>.</p>}
       </div>
     </aside>
   );

@@ -253,6 +253,9 @@ def test_ui_fallback_and_path_traversal(tmp_path, runtime):
     settings = settings_for(tmp_path, RUNTIME_WEB_DIR=str(web))
     client = TestClient(create_app(settings, runtime[1]))
     assert client.get("/connections/42").text == "<div id=root></div>"
+    assert client.get("/docs/sources/source-postgres").text == "<div id=root></div>"
+    missing = client.get("/api/no-such-thing")
+    assert missing.status_code == 404 and missing.json() == {"detail": "Not found."}
     asset = client.get("/assets/app.js")
     assert asset.text == "console.log(1)" and "immutable" in asset.headers["Cache-Control"]
     assert "top secret" not in client.get("/../secret.txt").text

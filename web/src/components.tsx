@@ -112,9 +112,7 @@ export function TestReport({ outcome, okTitle = "Connection works",
   );
 }
 
-export function go(hash: string) {
-  window.location.hash = hash;
-}
+export { go } from "./router";
 
 export function RunBadge({ status }: { status: RunStatus }) {
   return <StatusChip status={status} />;

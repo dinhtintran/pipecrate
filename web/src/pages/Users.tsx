@@ -192,7 +192,7 @@ export function Users({ username, onSessionChanged }: {
                       {user.mustChangePassword ? <span className="tag">Temporary</span> : when(user.passwordChangedAt)}
                     </td>
                     <td className="actions-cell">
-                      {ownAccount ? <a href="#/account">Account</a> : <>
+                      {ownAccount ? <a href="/account">Account</a> : <>
                         <button className="small-btn" disabled={busy || !!action}
                                 onClick={() => setAction({ user, kind: "reset" })}>Reset password</button>
                         <button className="small-btn danger" disabled={busy || !!action}

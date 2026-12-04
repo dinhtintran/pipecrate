@@ -45,7 +45,7 @@ export function TransformationList() {
   }
 
   const create = (
-    <button className="primary" onClick={() => go("#/transformations/new")}>
+    <button className="primary" onClick={() => go("/transformations/new")}>
       <Plus size={15} weight="bold" aria-hidden />Create transformation</button>
   );
   return (
@@ -90,14 +90,14 @@ export function TransformationList() {
                 {sorted.map((t) => (
                   <tr key={t.id}>
                     <td>
-                      <a className="name" href={`#/transformations/${t.id}`}>{t.name}</a>
+                      <a className="name" href={`/transformations/${t.id}`}>{t.name}</a>
                       <span className="tags"><span className="tag">{MODE_LABEL[t.mode]}</span>
                         {t.mode === "merge" && <span className="tag mono">key {t.keys.join(", ")}</span>}</span>
                     </td>
-                    <td><a className="ref" href={`#/transformations/${t.id}`}>
+                    <td><a className="ref" href={`/transformations/${t.id}`}>
                       <TypeMark type="lakehouse" /><span className="mono">{t.target}</span></a></td>
                     <td className="hide-sm">
-                      {t.afterConnection ? <a className="ref" href={`#/connections/${t.afterConnection.id}`}>
+                      {t.afterConnection ? <a className="ref" href={`/connections/${t.afterConnection.id}`}>
                         {t.afterConnection.name}</a> : <span className="muted">—</span>}
                     </td>
                     <td><StatusChip status={statusOf(t)} title={t.lastRun?.error ?? undefined} /></td>

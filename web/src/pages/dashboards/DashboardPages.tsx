@@ -27,7 +27,7 @@ export function DashboardList({ canEdit }: { canEdit: boolean }) {
     for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${UNTITLED} ${n}`;
     try {
       const made = await api.createDashboard({ name });
-      go(`#/dashboards/${made.id}`);
+      go(`/dashboards/${made.id}`);
     } catch (e) {
       setError(message(e));
       setCreating(false);
@@ -63,9 +63,9 @@ export function DashboardList({ canEdit }: { canEdit: boolean }) {
               <thead><tr><th>Name</th><th className="hide-sm">Tiles</th><th>Changed</th></tr></thead>
               <tbody>
                 {visible.map((d) => (
-                  <tr key={d.id} className="clickable" onClick={() => go(`#/dashboards/${d.id}`)}>
+                  <tr key={d.id} className="clickable" onClick={() => go(`/dashboards/${d.id}`)}>
                     <td>
-                      <a className="name" href={`#/dashboards/${d.id}`}>{d.name}</a>
+                      <a className="name" href={`/dashboards/${d.id}`}>{d.name}</a>
                       {d.description && <span className="cell-sub clamp">{d.description}</span>}
                     </td>
                     <td className="hide-sm"><span className="tag">{d.tileCount} tile{d.tileCount === 1 ? "" : "s"}</span></td>
@@ -185,7 +185,7 @@ export function DashboardPage({ id, canEdit }: { id: number; canEdit: boolean })
   return (
     <div className="page wide">
       <header className="page-head">
-        <a href="#/dashboards" className="back">← Dashboards</a>
+        <a href="/dashboards" className="back">← Dashboards</a>
         {canEdit && editing ? (
           <form className="stack-sm dash-rename" onSubmit={(e) => {
             e.preventDefault();
@@ -220,7 +220,7 @@ export function DashboardPage({ id, canEdit }: { id: number; canEdit: boolean })
                       onClick={() => dash.tiles.forEach((t) => fetchTile(t, true))}>
                 <ArrowClockwise size={15} aria-hidden />Refresh</button>
               {canEdit && (
-                <button className="primary" onClick={() => go(`#/dashboards/${id}/tiles/new`)}>
+                <button className="primary" onClick={() => go(`/dashboards/${id}/tiles/new`)}>
                   <Plus size={15} weight="bold" aria-hidden />Add tile</button>
               )}
             </div>
@@ -235,7 +235,7 @@ export function DashboardPage({ id, canEdit }: { id: number; canEdit: boolean })
           <p><strong>This dashboard is empty</strong></p>
           {canEdit && <>
             <p>Add a chart, a number or a table from any lakehouse table.</p>
-            <button className="primary" onClick={() => go(`#/dashboards/${id}/tiles/new`)}>
+            <button className="primary" onClick={() => go(`/dashboards/${id}/tiles/new`)}>
               <Plus size={15} weight="bold" aria-hidden />Add tile</button>
           </>}
         </section>
@@ -244,7 +244,7 @@ export function DashboardPage({ id, canEdit }: { id: number; canEdit: boolean })
           {dash.tiles.map((tile, i) => (
             <TileCard key={tile.id} tile={tile} loaded={tiles[tile.id]} first={i === 0} canEdit={canEdit}
                       last={i === dash.tiles.length - 1}
-                      onEdit={() => go(`#/dashboards/${id}/tiles/${tile.id}`)}
+                      onEdit={() => go(`/dashboards/${id}/tiles/${tile.id}`)}
                       onMove={(step) => move(i, step)}
                       onDelete={() => act(async () => {
                         await api.deleteTile(id, tile.id);
@@ -264,7 +264,7 @@ export function DashboardPage({ id, canEdit }: { id: number; canEdit: boolean })
             <button onClick={() => setConfirmDelete(false)}>Cancel</button>
             <button className="danger solid" onClick={() => act(async () => {
               await api.deleteDashboard(id);
-              go("#/dashboards");
+              go("/dashboards");
             })}>Delete permanently</button>
           </div>
         ) : <button className="danger" onClick={() => setConfirmDelete(true)}>Delete…</button>}

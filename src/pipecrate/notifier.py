@@ -120,7 +120,7 @@ class Notifier:
         base = self.settings.public_url
         if not base:
             return None
-        return f"{base}/#/runs/{run_id}" if run_id else f"{base}/"
+        return f"{base}/runs/{run_id}" if run_id else f"{base}/"
 
     # -- delivering ---------------------------------------------------------------------
 

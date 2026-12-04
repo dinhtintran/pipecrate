@@ -53,7 +53,7 @@ docker compose -f deploy/compose.yaml --env-file deploy/.env down    # stop; dat
 
 Settings (port, timezone, public address) are listed in
 [deploy/.env.example](deploy/.env.example). Open **Docs** in the app or go to
-[the local documentation](http://127.0.0.1:8070/#/docs). The Markdown source is
+[the local documentation](http://127.0.0.1:8070/docs). The Markdown source is
 [docs/guide/](docs/guide/01-start.md).
 
 ## Development

@@ -7,6 +7,7 @@ import { go, TestReport, TestStatus, TypeMark } from "../../components";
 import { GuideButton } from "../../docs/GuideButton";
 import { FilePicker } from "../../FilePicker";
 import { KINDS } from "./kinds";
+import { setAddress } from "../../router";
 
 type Busy = "" | "testing" | "saving" | "deleting" | "sending" | "finding";
 // Fields a platform destination still asks for; the platform supplies everything else.
@@ -153,13 +154,13 @@ export function ConnectorEditor({ of, type, id }: {
       setSecret({});
       setFiles({});
       if (saved.test?.ok) {
-        go(`#/${of}`);
+        go(`/${of}`);
       } else {
         setExisting(saved);
         setNotice(`Saved, but the ${meta.testLabel.toLowerCase()} failed. Fix the settings or `
           + "try again later.");
         // Point the URL at the saved destination without remounting (keeps this report).
-        if (!existing) window.history.replaceState(null, "", `#/${of}/${saved.id}`);
+        if (!existing) setAddress(`/${of}/${saved.id}`);
       }
     });
   };
@@ -177,7 +178,7 @@ export function ConnectorEditor({ of, type, id }: {
 
   const remove = () => run("deleting", async () => {
     await conn.remove(existing!.id);
-    go(`#/${of}`);
+    go(`/${of}`);
   });
 
   const fieldError = (n: string) => fieldErrors[n] &&
@@ -186,7 +187,7 @@ export function ConnectorEditor({ of, type, id }: {
   return (
     <div className="page">
       <header className="page-head">
-        <a href={`#/${of}`} className="back">← {meta.title}</a>
+        <a href={`/${of}`} className="back">← {meta.title}</a>
         <div className="row wrap">
           <TypeMark type={kind.id} />
           <h1>{existing ? existing.name : `Add ${kind.title}`}</h1>

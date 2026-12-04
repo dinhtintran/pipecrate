@@ -17,7 +17,7 @@ export function NotebookList() {
     setError("");
     try {
       const nb = await api.createNotebook();
-      go(`#/notebooks/${nb.id}`);
+      go(`/notebooks/${nb.id}`);
     } catch (e) {
       setError(message(e));
       setCreating(false);
@@ -53,8 +53,8 @@ export function NotebookList() {
               <thead><tr><th>Name</th><th className="hide-sm">Cells</th><th>Changed</th></tr></thead>
               <tbody>
                 {visible.map((nb) => (
-                  <tr key={nb.id} className="clickable" onClick={() => go(`#/notebooks/${nb.id}`)}>
-                    <td><a className="name" href={`#/notebooks/${nb.id}`}>{nb.name}</a></td>
+                  <tr key={nb.id} className="clickable" onClick={() => go(`/notebooks/${nb.id}`)}>
+                    <td><a className="name" href={`/notebooks/${nb.id}`}>{nb.name}</a></td>
                     <td className="hide-sm">
                       <span className="tags">
                         <span className="tag">{nb.cellCount} cell{nb.cellCount === 1 ? "" : "s"}</span>

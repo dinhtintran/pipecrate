@@ -198,6 +198,10 @@ def _mount_ui(app: FastAPI, web_dir: Path | None) -> None:
 
     @app.get("/{path:path}", include_in_schema=False)
     def ui(path: str):
+        # Every other path is a page of the app (/connections/5), answered with index.html;
+        # an unknown API path is an error, not a page.
+        if path == "api" or path.startswith("api/"):
+            raise HTTPException(404, "Not found.")
         if root is None:
             return HTMLResponse("<h1>PipeCrate</h1><p>The web UI is not built. "
                                 "The API is available under /api.</p>")

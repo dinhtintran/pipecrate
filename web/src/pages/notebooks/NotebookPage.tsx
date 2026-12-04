@@ -138,7 +138,7 @@ export function NotebookPage({ id }: { id: number }) {
   async function removeNotebook() {
     try {
       await api.deleteNotebook(id);
-      go("#/notebooks");
+      go("/notebooks");
     } catch (e) {
       setError(message(e));
     }
@@ -164,7 +164,7 @@ export function NotebookPage({ id }: { id: number }) {
   return (
     <div className="page nb-page">
       <header className="page-head nb-head">
-        <a className="back" href="#/notebooks">← Notebooks</a>
+        <a className="back" href="/notebooks">← Notebooks</a>
         <div className="row between wrap">
           <input className="nb-title" aria-label="Notebook name" value={doc.name} maxLength={100}
                  onChange={(e) => change((d) => ({ ...d, name: e.target.value }))}

@@ -418,7 +418,7 @@ is loaded again.
 
 ## D-023: SQL editor in the app, read-only through Trino access control (Accepted, 2026-11-29)
 
-**Where it lives:** the SQL editor is part of the app (`/api/sql/*`, page `#/sql`). It is
+**Where it lives:** the SQL editor is part of the app (`/api/sql/*`, page `/sql`). It is
 not a separate tool, so it shares the app's sign-in.
 
 **Read-only:**
@@ -448,7 +448,7 @@ CSV export is built in the browser from the rows shown.
 
 ## D-024: Notebooks in the app; Python in Jupyter kernels behind the app (Accepted, 2026-11-30)
 
-**Notebooks are built into the app** (`/api/notebooks/*`, pages `#/notebooks`), not
+**Notebooks are built into the app** (`/api/notebooks/*`, pages `/notebooks`), not
 JupyterLab. Reasons: one UI and one sign-in for everyone, and a simple page for people who
 are not engineers. JupyterLab would be a second tool with its own sign-in and a much
 larger interface.
@@ -549,7 +549,7 @@ transformations, data tests, and table names without their schema (queries name 
 
 ## D-026: Dashboards built into the app, not Apache Superset (Accepted, 2026-11-30)
 
-**Decision:** dashboards are part of the app (`/api/dashboards`, pages `#/dashboards`). This
+**Decision:** dashboards are part of the app (`/api/dashboards`, pages `/dashboards`). This
 replaces the Superset plan of D-021. The user chose it on 2026-11-30 for the same reasons as
 D-024: one UI and one sign-in, simple forms for people who do not write code, and no extra
 service (Superset would add about 1.5 to 2 GB of memory next to Trino and the notebooks).
@@ -827,6 +827,19 @@ suggestions from the explorer, search, and comment toggling.
   comments. Ctrl+Enter runs the statement under the cursor; an error's line and column
   are mapped back to the editor.
 - The editor is a separate chunk loaded on first use, so other pages do not download it.
+
+## D-037: Page addresses are paths, not #fragments (Accepted, 2026-12-04)
+
+Pages have plain addresses (`/connections/5`, `/docs/sources/source-postgres`) instead of
+`/#/connections/5`.
+- The server answers every path that is not under `/api/` and not a built file with
+  `index.html`; an unknown `/api/...` path is a JSON 404.
+- `web/src/router.ts` keeps the page shown, changes it with the History API, and opens
+  in-app links without a reload (not links with a target, downloads, files or `/api/`).
+  A page can correct its address without being rebuilt (`setAddress`), e.g. `/sql` to
+  `/sql/7` after saving.
+- Old `/#/...` addresses, such as links in earlier notifications, are rewritten to the
+  path on load. Notification links now use the path form.
 
 ## Open risks and questions
 

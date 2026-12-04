@@ -1,12 +1,12 @@
 import { ArrowLeft, MagnifyingGlass } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
-import { Logo, Wordmark } from "../components";
+import { go, Logo, Wordmark } from "../components";
 import { chapters, docsHref, find } from "../docs/guide";
 import { Prose } from "../docs/Prose";
 import "./docs.css";
 
 const docsPath = (topic: string, heading?: string) =>
-  `#/docs/${topic}${heading ? "/" + heading : ""}`;
+  `/docs/${topic}${heading ? "/" + heading : ""}`;
 
 function searchDocs(query: string) {
   const terms = query.toLowerCase().trim().split(/\s+/);
@@ -26,7 +26,7 @@ export default function DocsPage({ topic, heading, signedIn }: {
   heading?: string;
   signedIn: boolean;
 }) {
-  // Old links named a section without its chapter (#/docs/<section>): find its chapter.
+  // Old links named a section without its chapter (/docs/<section>): find its chapter.
   const chapter = chapters.find((item) => item.id === topic)
     ?? (topic ? find(topic)?.chapter : undefined) ?? chapters[0];
   const target = heading ?? (topic && topic !== chapter.id ? topic : undefined);
@@ -43,9 +43,9 @@ export default function DocsPage({ topic, heading, signedIn }: {
     <div className="docs-site">
       <header className="docs-bar">
         <div className="docs-bar-inner">
-          <a className="brand" href="#/docs" onClick={() => setQuery("")}><Logo /><Wordmark /></a>
+          <a className="brand" href="/docs" onClick={() => setQuery("")}><Logo /><Wordmark /></a>
           <span className="docs-bar-label">Docs</span>
-          <a className="docs-return" href="#/">
+          <a className="docs-return" href="/">
             <ArrowLeft size={16} aria-hidden />
             {signedIn ? "Back to app" : "Sign in"}
           </a>
@@ -78,7 +78,7 @@ export default function DocsPage({ topic, heading, signedIn }: {
               </nav>
               <select className="docs-mobile-topics" aria-label="Documentation topic"
                       value={chapter.id} onChange={(event) => {
-                        window.location.hash = docsPath(event.target.value);
+                        go(docsPath(event.target.value));
                       }}>
                 {chapters.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
               </select>

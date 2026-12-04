@@ -28,7 +28,7 @@ The **SQL** page queries the lakehouse with Trino's SQL dialect.
 - **Saved queries:**
   - **Save…** names the query.
   - Open saved queries from the list at the top. Each has its own address
-    (`#/sql/<id>`), so it can be bookmarked.
+    (`/sql/<id>`), so it can be bookmarked.
   - The unsaved query you are typing is kept in this browser.
 - **Read-only:** the editor can read tables but not change them. Trino rejects
   `INSERT`, `DROP` and similar statements from the editor. To create a table from a

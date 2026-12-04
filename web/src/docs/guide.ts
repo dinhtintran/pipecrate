@@ -83,7 +83,7 @@ export function sectionBody(place: Place): string {
 
 export const docsHref = (anchor: string) => {
   const place = find(anchor);
-  if (!place) return "#/docs";
-  return place.target === place.chapter.id ? `#/docs/${place.chapter.id}`
-    : `#/docs/${place.chapter.id}/${place.target}`;
+  if (!place) return "/docs";
+  return place.target === place.chapter.id ? `/docs/${place.chapter.id}`
+    : `/docs/${place.chapter.id}/${place.target}`;
 };

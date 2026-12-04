@@ -44,7 +44,7 @@ export function TransformationDetail({ id }: { id: number }) {
   return (
     <div className="page">
       <header className="page-head">
-        <a href="#/transformations" className="back">← Transformations</a>
+        <a href="/transformations" className="back">← Transformations</a>
         <div className="row between wrap">
           <div>
             <h1>{item.name}</h1>
@@ -54,7 +54,7 @@ export function TransformationDetail({ id }: { id: number }) {
             </p>
           </div>
           <div className="row wrap">
-            <button onClick={() => go(`#/transformations/${id}/edit`)} disabled={active}>
+            <button onClick={() => go(`/transformations/${id}/edit`)} disabled={active}>
               <PencilSimple size={15} aria-hidden />Edit</button>
             {active && (
               <button className="danger" disabled={busy} onClick={() => setConfirm("cancel")}>
@@ -89,7 +89,7 @@ export function TransformationDetail({ id }: { id: number }) {
               : <>
                 {!manual && <>{item.scheduleText} ({item.timezone}).{" "}</>}
                 {item.afterConnection && <>After each successful run of{" "}
-                  <a href={`#/connections/${item.afterConnection.id}`}>{item.afterConnection.name}</a>.{" "}</>}
+                  <a href={`/connections/${item.afterConnection.id}`}>{item.afterConnection.name}</a>.{" "}</>}
                 {item.paused ? <><strong>Paused</strong>: automatic runs are off until you
                   resume. Run now still works.</>
                   : !manual && item.nextRunAt && <>Next scheduled run {at(item.nextRunAt, item.timezone)}.</>}
@@ -104,7 +104,7 @@ export function TransformationDetail({ id }: { id: number }) {
             <button disabled={busy} onClick={() => act(() => api.pauseTransformation(id))}>
               <Pause size={14} weight="fill" aria-hidden />Pause</button>
           ))}
-          <button onClick={() => go(`#/transformations/${id}/edit`)} disabled={active}>
+          <button onClick={() => go(`/transformations/${id}/edit`)} disabled={active}>
             Change</button>
         </div>
       </section>
@@ -120,8 +120,8 @@ export function TransformationDetail({ id }: { id: number }) {
           <div className="code-view"><CodeEditor language="sql" className="auto" value={item.sql}
                                                  readOnly ariaLabel="Query" /></div>
           <p className="muted small">
-            Query the result in the <a href="#/sql">SQL editor</a> or a{" "}
-            <a href="#/notebooks">notebook</a>: <code>SELECT * FROM {item.target}</code>
+            Query the result in the <a href="/sql">SQL editor</a> or a{" "}
+            <a href="/notebooks">notebook</a>: <code>SELECT * FROM {item.target}</code>
           </p>
         </section>
       </div>
@@ -142,7 +142,7 @@ export function TransformationDetail({ id }: { id: number }) {
               <button className="danger solid" disabled={busy}
                       onClick={() => act(async () => {
                         await api.deleteTransformation(id);
-                        go("#/transformations");
+                        go("/transformations");
                       })}>Delete permanently</button>
             </div>
           )}

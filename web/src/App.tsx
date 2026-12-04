@@ -5,6 +5,7 @@ import {
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { api, SESSION_EXPIRED, type ConnectorKind, type Role, type User } from "./api";
 import { Logo, Wordmark } from "./components";
+import { go, useRoute } from "./router";
 import { guide, useGuideTrail } from "./docs/GuideButton";
 import { GuideSlot } from "./docs/GuideSlot";
 import { Account } from "./pages/Account";
@@ -57,10 +58,6 @@ const NAV: { label: string | null; items: NavItem[] }[] = [
   ] },
 ];
 
-function currentRoute(): string {
-  return window.location.hash.replace(/^#\/?/, "");
-}
-
 const toId = (value?: string) => {
   const id = Number(value);
   return value && Number.isInteger(id) && id > 0 ? id : null;
@@ -68,7 +65,7 @@ const toId = (value?: string) => {
 
 export function App() {
   const [user, setUser] = useState<User | null | undefined>(undefined);
-  const [route, setRoute] = useState(currentRoute);
+  const route = useRoute();
   const [compact, setCompact] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
@@ -77,14 +74,7 @@ export function App() {
   // The Docs page has the whole guide; the panel stays closed behind it.
   useEffect(() => { if (route.startsWith("docs")) guide.close(); }, [route]);
 
-  useEffect(() => {
-    const onHash = () => {
-      setRoute(currentRoute());
-      setMenuOpen(false);
-    };
-    window.addEventListener("hashchange", onHash);
-    return () => window.removeEventListener("hashchange", onHash);
-  }, []);
+  useEffect(() => setMenuOpen(false), [route]);
 
   useEffect(() => {
     // Any failure (401, or the server being unreachable) shows the sign-in form.
@@ -97,7 +87,7 @@ export function App() {
   const signOut = useCallback(async () => {
     await api.logout().catch(() => undefined);
     setUser(null);
-    window.location.hash = "";
+    go("/");
   }, []);
 
   const [requested, sub, extra, more] = route.split("/");
@@ -123,6 +113,7 @@ export function App() {
     label, items: items.filter((item) => ROLE_RANK[user.role] >= ROLE_RANK[item.role]),
   })).filter((group) => group.items.length);
   const top = requested || home;
+  const exists = top === "account" || NAV.some((group) => group.items.some((i) => i.id === top));
   const allowed = (top === "account" || nav.some((group) => group.items.some((item) => item.id === top)))
     && (canEdit || top !== "dashboards" || extra !== "tiles");
   return (
@@ -149,11 +140,11 @@ export function App() {
                 onClick={() => setMenuOpen((value) => !value)}>
           {menuOpen ? <X size={19} aria-hidden /> : <List size={19} aria-hidden />}
         </button>
-        <a href={`#/${home}`} className="brand" onClick={() => setMenuOpen(false)}>
+        <a href={`/${home}`} className="brand" onClick={() => setMenuOpen(false)}>
           <Logo /><Wordmark />
         </a>
         <div className="user-box">
-          <a href="#/account" className={`account-link${top === "account" ? " active" : ""}`}
+          <a href="/account" className={`account-link${top === "account" ? " active" : ""}`}
              aria-label={`Account for ${user.username}`} title="Account"
              aria-current={top === "account" ? "page" : undefined}
              onClick={() => setMenuOpen(false)}>
@@ -171,7 +162,7 @@ export function App() {
             <div className="nav-group" key={group.label ?? "home"}>
               {group.label && <span className="nav-label">{group.label}</span>}
               {group.items.map(({ id, label, icon: ItemIcon }) => (
-                <a key={id} href={`#/${id}`} className={`nav-link${top === id ? " active" : ""}`}
+                <a key={id} href={`/${id}`} className={`nav-link${top === id ? " active" : ""}`}
                    aria-current={top === id ? "page" : undefined} aria-label={label} title={label}
                    onClick={() => {
                      if (menuOpen) workspace.current?.focus();
@@ -188,10 +179,11 @@ export function App() {
       <main ref={workspace} className="main" tabIndex={-1}>
         {allowed ? page(top, sub, extra, more, user, setUser, signOut) : (
           <section className="page narrow">
-            <h1>Page unavailable</h1>
+            <h1>{exists ? "Page unavailable" : "Page not found"}</h1>
             <div className="card stack-sm">
-              <p>Your role does not have access to this page.</p>
-              <p><a href={`#/${home}`}>Back to {canEdit ? "Overview" : "Dashboards"}</a></p>
+              <p>{exists ? "Your role does not have access to this page."
+                : `There is no page at /${route}. Check the address, or use the menu.`}</p>
+              <p><a href={`/${home}`}>Back to {canEdit ? "Overview" : "Dashboards"}</a></p>
             </div>
           </section>
         )}

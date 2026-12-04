@@ -104,7 +104,7 @@ export function TransformationEditor({ id }: { id?: number }) {
     try {
       const saved = id ? await api.updateTransformation(id, body)
         : await api.createTransformation(body);
-      go(`#/transformations/${saved.id}`);
+      go(`/transformations/${saved.id}`);
     } catch (e) {
       setError(message(e));
       if (e instanceof ApiError) setFieldErrors(e.fields);
@@ -116,7 +116,7 @@ export function TransformationEditor({ id }: { id?: number }) {
   return (
     <div className="page">
       <header className="page-head">
-        <a href={id ? `#/transformations/${id}` : "#/transformations"} className="back">
+        <a href={id ? `/transformations/${id}` : "/transformations"} className="back">
           ← {id ? "Transformation" : "Transformations"}</a>
         <h1>{id ? "Edit transformation" : "New transformation"}</h1>
         <p className="muted">Write a query over your loaded tables. Its result is saved as a new

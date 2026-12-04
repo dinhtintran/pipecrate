@@ -63,22 +63,22 @@ export function Overview({ canManageConnectors }: { canManageConnectors: boolean
   const synced = !!data?.runs.some((r) => r.status === "succeeded");
   const steps = [
     { title: "Add a destination", text: "Where loaded data is stored.",
-      done: !!data?.destinations.length, href: "#/destinations" },
+      done: !!data?.destinations.length, href: "/destinations" },
     { title: "Add a source", text: "A database such as PostgreSQL or MySQL.",
-      done: !!data?.sources.length, href: "#/sources" },
+      done: !!data?.sources.length, href: "/sources" },
     { title: "Create a connection", text: "Pick tables and how each one syncs.",
-      done: !!data?.connections.length, href: "#/connections" },
+      done: !!data?.connections.length, href: "/connections" },
     { title: "Run the first sync", text: "Open the connection and press Run now.",
-      done: synced, href: "#/connections" },
+      done: synced, href: "/connections" },
   ];
   const setupDone = steps.every((s) => s.done);
   const counts: { label: string; href: string; icon: Icon; n?: number }[] = [
-    { label: "Connections", href: "#/connections", icon: FlowArrow, n: data?.connections.length },
-    { label: "Transformations", href: "#/transformations", icon: Function,
+    { label: "Connections", href: "/connections", icon: FlowArrow, n: data?.connections.length },
+    { label: "Transformations", href: "/transformations", icon: Function,
       n: data?.transformations.length },
     ...(canManageConnectors ? [
-      { label: "Sources", href: "#/sources", icon: Database, n: data?.sources.length },
-      { label: "Destinations", href: "#/destinations", icon: TrayArrowDown,
+      { label: "Sources", href: "/sources", icon: Database, n: data?.sources.length },
+      { label: "Destinations", href: "/destinations", icon: TrayArrowDown,
         n: data?.destinations.length },
     ] : []),
   ];
@@ -88,8 +88,8 @@ export function Overview({ canManageConnectors }: { canManageConnectors: boolean
       <header className="page-head row">
         <h1>Overview</h1>
         <div className="row wrap">
-          <button onClick={() => go("#/sql")}>Open SQL</button>
-          <button className="primary" onClick={() => go("#/connections/new")}>New connection</button>
+          <button onClick={() => go("/sql")}>Open SQL</button>
+          <button className="primary" onClick={() => go("/connections/new")}>New connection</button>
         </div>
       </header>
       {error && <div className="banner error" role="alert">{error}</div>}
@@ -133,7 +133,7 @@ export function Overview({ canManageConnectors }: { canManageConnectors: boolean
         <section className="card flush">
           <div className="table-tools">
             <h3>Recent runs</h3>
-            <a href="#/runs" className="grow-right small row">All runs <ArrowRight size={13} /></a>
+            <a href="/runs" className="grow-right small row">All runs <ArrowRight size={13} /></a>
           </div>
           {data && data.runs.length > 0 ? <RunsTable runs={data.runs.slice(0, 8)} showConnection />
             : <p className="muted pad">{data ? "No runs yet." : "Loading…"}</p>}
