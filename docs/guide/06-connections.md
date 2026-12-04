@@ -77,6 +77,11 @@ Each connection runs on one of these:
 - **Run history** shows the status, duration, rows per table, and the error if any. The log
   is kept with the run. Times in the log are UTC. Passwords are masked, and the last 512 KB
   is stored.
+- **Table upkeep:** after a run writes lakehouse tables, it also tidies them. It compacts
+  many small files into larger ones, and removes table versions older than
+  `PIPECRATE_LAKEHOUSE_RETENTION_DAYS` (default 7 days) together with their files. The log
+  says when this happens (lines starting with "Upkeep"). If upkeep fails, the run still
+  succeeds, since the data is loaded; the next run tries again.
 - **The Runs page** lists every run, newest first, a page at a time. Search, the filters
   and the status chips apply to the whole history, not only the page shown. A connection
   or transformation page shows its own runs the same way.

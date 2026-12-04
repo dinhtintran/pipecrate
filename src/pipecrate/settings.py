@@ -49,6 +49,9 @@ class Lakehouse:
     s3_secret_key: str
     s3_region: str
     trino_url: str
+    # Days of old table versions kept (time travel); upkeep removes older ones.
+    # Trino refuses less than 7 days.
+    retention_days: int = 7
 
     @property
     def location(self) -> str:
@@ -175,7 +178,8 @@ def _lakehouse(env: dict[str, str]) -> Lakehouse | None:
                      s3_endpoint=names["S3_ENDPOINT"].rstrip("/"),
                      s3_access_key=names["S3_ACCESS_KEY"], s3_secret_key=names["S3_SECRET_KEY"],
                      s3_region=env.get("RUNTIME_LAKEHOUSE_S3_REGION", "us-east-1"),
-                     trino_url=names["TRINO_URL"].rstrip("/"))
+                     trino_url=names["TRINO_URL"].rstrip("/"),
+                     retention_days=_int(env, "RUNTIME_LAKEHOUSE_RETENTION_DAYS", 7, 7, 365))
 
 
 def _notebooks(env: dict[str, str]) -> Notebooks | None:

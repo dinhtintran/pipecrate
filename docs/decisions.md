@@ -887,6 +887,27 @@ open list is drawn by the operating system and cannot follow the app's style.
 - **Formatting:** `ruff format` is not enforced yet; adopting it is one large reformatting
   commit, to do on its own.
 
+## D-041: Lakehouse upkeep after each run, not a nightly job (Accepted, 2026-12-04)
+
+Every load adds data files and a snapshot to each Iceberg table it writes. A table loaded
+every 15 minutes would gather thousands of small files and snapshots, so queries slow down
+and storage keeps every old version.
+
+- **When:** after a connection or transformation run writes its lakehouse tables, the
+  worker checks each of them (`maintenance.py`). Only those tables: a table nobody writes
+  gains nothing, and a connection or transformation never runs twice at once, so upkeep
+  never races a load of the same table. No new run kind, schedule or table was needed.
+- **What:** one metadata query per table. `optimize` when 20 or more files are under
+  32 MB; `expire_snapshots` and `remove_orphan_files` once a snapshot is a day past the
+  retention, so about once a day per table.
+- **Retention:** `PIPECRATE_LAKEHOUSE_RETENTION_DAYS`, 7 to 365 days (default 7). Trino
+  refuses less than 7 days unless its minimum is lowered, which would also shorten the
+  safety margin for files a load is still writing.
+- **Failure:** upkeep never fails a run, because the data is already loaded. A warning goes
+  to the run's log and the next run tries again. Cancelling stops the statement in Trino.
+- **Not covered:** tables written from notebooks, and tables of other destinations. dlt's
+  own state files under the warehouse prefix are small and not Iceberg tables.
+
 ## Open risks and questions
 
 | Topic | Status / next action |
