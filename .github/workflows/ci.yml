@@ -88,10 +88,62 @@ jobs:
           S3_SECRET_KEY: ci
         run: docker compose -f deploy/compose.yaml config --quiet
 
+  windows:
+    name: Windows (installers, unit tests)
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - name: Check out like Git for Windows does by default (CRLF)
+        run: git config --global core.autocrlf true
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Files read inside Linux containers keep LF endings
+        shell: bash
+        run: |
+          for f in deploy/install.sh deploy/.env.example deploy/compose.yaml deploy/trino/*; do
+            if grep -q $'\r' "$f"; then echo "::error file=$f::CRLF line endings"; exit 1; fi
+          done
+      - name: install.ps1 in Windows PowerShell 5.1 creates deploy/.env
+        shell: powershell
+        run: |
+          deploy\install.ps1 -NoStart
+          $bytes = [IO.File]::ReadAllBytes("deploy\.env")
+          if ($bytes[0] -eq 0xEF) { throw "deploy/.env starts with a BOM" }
+          if ([Array]::IndexOf($bytes, [byte]13) -ge 0) { throw "deploy/.env has CR characters" }
+          $text = [IO.File]::ReadAllText("deploy\.env")
+          if ($text -match "(?m)=__GENERATE__$") { throw "a value was not generated" }
+          if ($text -notmatch "(?m)^POSTGRES_PASSWORD=[A-Za-z0-9]{32}$") { throw "no generated password" }
+      - name: install.ps1 in PowerShell 7 keeps deploy/.env and adds new settings
+        shell: pwsh
+        run: |
+          $before = Select-String -Path deploy/.env -Pattern "^POSTGRES_PASSWORD=" | ForEach-Object Line
+          Add-Content deploy/.env.example "CI_NEW_SETTING=__GENERATE__"
+          ./deploy/install.ps1 -NoStart
+          $after = Select-String -Path deploy/.env -Pattern "^POSTGRES_PASSWORD=" | ForEach-Object Line
+          if ($before -ne $after) { throw "an existing password changed" }
+          if (-not (Select-String -Path deploy/.env -Pattern "^CI_NEW_SETTING=[A-Za-z0-9]{32}$" -Quiet)) {
+            throw "the new setting was not added" }
+          git checkout -- deploy/.env.example
+      - name: Compose accepts the generated deploy/.env
+        run: docker compose -f deploy/compose.yaml --env-file deploy/.env config --quiet
+      - name: install.sh in Git Bash creates deploy/.env too
+        shell: bash
+        run: |
+          rm deploy/.env
+          ./deploy/install.sh --no-start
+          if grep -q $'\r' deploy/.env; then echo "deploy/.env has CR characters"; exit 1; fi
+          grep -qE '^POSTGRES_PASSWORD=[A-Za-z0-9]{32}$' deploy/.env
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.13"
+          enable-cache: true
+      - run: uv sync --locked
+      - name: Unit tests
+        run: uv run pytest -q
+
   ok:
     name: CI ok
     if: always()
-    needs: [python, web, images]
+    needs: [python, web, images, windows]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
