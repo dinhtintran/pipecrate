@@ -209,6 +209,9 @@ function page(top: string, sub: string | undefined, extra: string | undefined,
     case "connections": {
       const id = toId(sub);
       if (sub === "new") return <ConnectionEditor key="new" canManageConnectors={isAdmin} />;
+      if (id && extra === "duplicate") {
+        return <ConnectionEditor key={`duplicate-${id}`} duplicateId={id} canManageConnectors={isAdmin} />;
+      }
       if (id && extra === "edit") {
         return <ConnectionEditor key={`edit-${id}`} id={id} canManageConnectors={isAdmin} />;
       }
