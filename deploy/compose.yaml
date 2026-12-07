@@ -75,6 +75,7 @@ services:
       RUNTIME_LAKEHOUSE_S3_ACCESS_KEY: ${S3_ACCESS_KEY:?set S3_ACCESS_KEY in deploy/.env (run deploy/install.sh)}
       RUNTIME_LAKEHOUSE_S3_SECRET_KEY: ${S3_SECRET_KEY:?set S3_SECRET_KEY in deploy/.env (run deploy/install.sh)}
       RUNTIME_LAKEHOUSE_TRINO_URL: http://trino:8080
+      RUNTIME_LAKEHOUSE_RETENTION_DAYS: ${PIPECRATE_LAKEHOUSE_RETENTION_DAYS:-7}
       RUNTIME_NOTEBOOK_GATEWAY_URL: http://notebooks:8888
       RUNTIME_NOTEBOOK_GATEWAY_TOKEN: ${NOTEBOOK_TOKEN:?set NOTEBOOK_TOKEN in deploy/.env (run deploy/install.sh)}
     networks: [default, notebooks]
