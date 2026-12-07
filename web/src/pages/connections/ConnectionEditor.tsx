@@ -1,6 +1,6 @@
 import { type FormEvent, useEffect, useMemo, useState } from "react";
 import {
-  api, ApiError, type ConnectorOption, type DiscoveredTable, type Discovery, message,
+  api, ApiError, type ConnectionInfo, type ConnectorOption, type DiscoveredTable, type Discovery, message,
   type Schedule, type SyncMode, type TableSync,
 } from "../../api";
 import { go, TypeMark } from "../../components";
@@ -24,6 +24,15 @@ function slug(name: string): string {
   return name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 24);
 }
 
+function copyName(name: string, existing: ConnectionInfo[]): string {
+  const used = new Set(existing.map((connection) => connection.name.toLowerCase()));
+  for (let number = 1; ; number++) {
+    const suffix = number === 1 ? " copy" : ` copy ${number}`;
+    const candidate = `${name.slice(0, 64 - suffix.length).trimEnd()}${suffix}`;
+    if (!used.has(candidate.toLowerCase())) return candidate;
+  }
+}
+
 function defaults(t: DiscoveredTable): Pick {
   return { selected: false, mode: t.suggestedMode, cursor: t.suggestedCursor, key: null,
            startCell: t.startCell ?? "A1", values: "text" };
@@ -36,9 +45,10 @@ function restored(t: TableSync, base: Pick): Pick {
            values: o?.types === "auto" ? (o.dates === "mdy" ? "auto_mdy" : "auto_dmy") : "text" };
 }
 
-export function ConnectionEditor({ id, canManageConnectors }: {
-  id?: number; canManageConnectors: boolean;
+export function ConnectionEditor({ id, duplicateId, canManageConnectors }: {
+  id?: number; duplicateId?: number; canManageConnectors: boolean;
 }) {
+  const loadId = id ?? duplicateId;
   const [sources, setSources] = useState<ConnectorOption[] | null>(null);
   const [destinations, setDestinations] = useState<ConnectorOption[] | null>(null);
   const [name, setName] = useState("");
@@ -54,7 +64,7 @@ export function ConnectionEditor({ id, canManageConnectors }: {
   const [reports, setReports] = useState<Record<string, ReportPick>>({});
   const [customs, setCustoms] = useState<string[]>([]);
   const [saved, setSaved] = useState<TableSync[] | null>(null);
-  const [schedule, setSchedule] = useState<Schedule | null>(id ? null : { kind: "manual" });
+  const [schedule, setSchedule] = useState<Schedule | null>(loadId ? null : { kind: "manual" });
   const [filter, setFilter] = useState("");
   const [loadingTables, setLoadingTables] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -62,12 +72,16 @@ export function ConnectionEditor({ id, canManageConnectors }: {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
   useEffect(() => {
-    Promise.all([api.connectionOptions(), id ? api.connection(id) : Promise.resolve(null)])
-      .then(([{ sources: s, destinations: d }, c]) => {
+    Promise.all([
+      api.connectionOptions(),
+      loadId ? api.connection(loadId) : Promise.resolve(null),
+      duplicateId ? api.connections() : Promise.resolve([]),
+    ])
+      .then(([{ sources: s, destinations: d }, c, existing]) => {
         setSources(s);
         setDestinations(d);
         if (c) {
-          setName(c.name);
+          setName(duplicateId ? copyName(c.name, existing) : c.name);
           setSourceId(c.source.id);
           setDestinationId(c.destination.id);
           setSchema(c.config.schema);
@@ -75,14 +89,14 @@ export function ConnectionEditor({ id, canManageConnectors }: {
           setPrefix(c.config.tablePrefix);
           setPrefixTouched(true);
           setSaved(c.config.tables);
-          setSchedule(c.schedule);
+          setSchedule(duplicateId ? { kind: "manual" } : c.schedule);
         } else {
           if (s.length === 1) setSourceId(s[0].id);
           if (d.length === 1) setDestinationId(d[0].id);
         }
       })
       .catch((e) => setError(message(e)));
-  }, [id]);
+  }, [loadId, duplicateId]);
 
   // Discover tables whenever the source or schema changes.
   useEffect(() => {
@@ -231,10 +245,10 @@ export function ConnectionEditor({ id, canManageConnectors }: {
   return (
     <div className="page">
       <header className="page-head">
-        <a href={id ? `/connections/${id}` : "/connections"} className="back">
-          ← {id ? "Connection" : "Connections"}</a>
+        <a href={loadId ? `/connections/${loadId}` : "/connections"} className="back">
+          ← {loadId ? "Connection" : "Connections"}</a>
         <div className="row wrap">
-          <h1>{id ? "Edit connection" : "New connection"}</h1>
+          <h1>{id ? "Edit connection" : duplicateId ? "Duplicate connection" : "New connection"}</h1>
           <span className="grow-right"><GuideButton anchor="connections" /></span>
         </div>
         <p className="muted">Choose where data comes from, where it goes, and which tables to copy.</p>
