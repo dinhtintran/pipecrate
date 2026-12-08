@@ -51,8 +51,6 @@ class TableSync(BaseModel):
             self.cursor, self.key = None, []
         elif self.mode == "merge" and self.key:
             self.key = list(dict.fromkeys(self.key))
-        elif not self.cursor:
-            raise ValueError(f"table {self.name}: choose a cursor column for incremental sync")
         return self
 
 
@@ -168,6 +166,9 @@ def _check_refs(session, body: ConnectionIn, config: dict) -> None:
         elif not keyed and any(t.get("key") for t in tables):
             fields["tables"] = f"{kind.title if kind else 'This source'} reads keys from the " \
                                "source."
+        elif (not keyed and not getattr(kind, "incremental_files", False)
+              and any(t["mode"] != "full" and not t.get("cursor") for t in tables)):
+            fields["tables"] = "Choose a cursor column for incremental sync."
         else:
             allowed = set(getattr(kind, "table_options", ()))
             extra = sorted({k for t in tables for k in t.get("options", {}) if k not in allowed})

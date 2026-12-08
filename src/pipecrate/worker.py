@@ -173,9 +173,16 @@ def _load(plan: dict, src_type, dst_type, settings: Settings) -> dict[str, int]:
              else "")
 
     name = pipeline_name(plan["connection"])
-    with src_type.extract(src_config, src_secret, config["schema"], tables) as source:
+    extract_tables = tables
+    if plan["full_reload"] and getattr(src_type, "incremental_files", False):
+        extract_tables = [{**table, "_full_reload": True} for table in tables]
+    with src_type.extract(src_config, src_secret, config["schema"], extract_tables) as source:
         for table in tables:
-            hints = _hints(table, prefix, lake is not None, getattr(src_type, "cursor_lag", None))
+            hint_table = table
+            if plan["full_reload"] and getattr(src_type, "incremental_files", False):
+                hint_table = {**table, "mode": "full", "cursor": None}
+            hints = _hints(hint_table, prefix, lake is not None,
+                           getattr(src_type, "cursor_lag", None))
             source.resources[table["name"]].apply_hints(**hints)
             log.info("  %s -> %s (%s%s)", table["name"], prefix + table["name"], table["mode"],
                      f", cursor {table['cursor']}" if table.get("cursor") else "")

@@ -57,6 +57,7 @@ GOOGLE = ("google-sheets", "ga4")
 
 
 def registry() -> dict[str, SourceType]:
+    from pipecrate.sources.cloud_storage import registry as cloud_storage_sources
     from pipecrate.sources.csv import CsvSource
     from pipecrate.sources.excel import ExcelSource
     from pipecrate.sources.ga4 import Ga4Source
@@ -67,7 +68,7 @@ def registry() -> dict[str, SourceType]:
 
     return {t.id: t for t in (PostgresSource(), MySQLSource(), SqlServerSource(),
                               MongoSource(), RestApiSource(), CsvSource(), ExcelSource(),
-                              SheetsSource(), Ga4Source())}
+                              SheetsSource(), Ga4Source(), *cloud_storage_sources())}
 
 
 def catalog(settings: Settings) -> dict:

@@ -271,3 +271,75 @@ def test_s3_parquet_replaces_files_and_restores_append_cursor(stack):
         result = run_once(client, created["id"])
         assert result["status"] == "succeeded" and result["rowsLoaded"] == 1, result
         assert read_parquet(stack, "shop_events") == [1, 2]
+
+
+def _put_s3_object(stack: Stack, key: str, content: str) -> None:
+    writer = """
+import sys
+from contextlib import closing
+from botocore.session import get_session
+from pipecrate.settings import Settings
+
+lake = Settings.from_env().lakehouse
+client = get_session().create_client("s3", endpoint_url=lake.s3_endpoint,
+                                     region_name=lake.s3_region,
+                                     aws_access_key_id=lake.s3_access_key,
+                                     aws_secret_access_key=lake.s3_secret_key)
+with closing(client):
+    client.put_object(Bucket="lakehouse", Key=sys.argv[1], Body=sys.argv[2].encode())
+"""
+    stack.compose("exec", "-T", "pipecrate", "python", "-c", writer, key, content)
+
+
+def test_s3_files_source_discovers_and_increments_into_iceberg(stack):
+    with httpx.Client(base_url=stack.url, headers=HEADERS, timeout=60) as client:
+        assert client.post("/api/auth/login", json={
+            "username": "admin", "password": stack.env["PIPECRATE_ADMIN_PASSWORD"],
+        }).status_code == 200
+        [lake] = [d for d in client.get("/api/destinations").json()
+                  if d["type"] == "lakehouse"]
+
+        prefix = "imports/orders/"
+        _put_s3_object(stack, prefix + "orders-1.csv", "id,total\n1,12.5\n2,4\n")
+        source = client.post("/api/sources", json={
+            "name": "Cloud orders", "type": "s3",
+            "config": {"bucket": "lakehouse", "prefix": "imports",
+                       "endpoint": "http://seaweedfs:8333"},
+            "secret": {"accessKeyId": stack.env["S3_ACCESS_KEY"],
+                       "secretAccessKey": stack.env["S3_SECRET_KEY"]},
+        }).raise_for_status().json()
+        assert source["test"]["ok"], source["test"]
+        assert stack.env["S3_SECRET_KEY"] not in str(source)
+
+        discovery = client.get(f"/api/connections/sources/{source['id']}/discover",
+                               params={"schema": "orders/*.csv"})
+        assert discovery.status_code == 200, discovery.text
+        [table] = discovery.json()["tables"]
+        assert (table["name"], table["incrementalFiles"], table["suggestedMode"]) == (
+            "orders", True, "append")
+        connection = client.post("/api/connections", json={
+            "name": "Cloud files to Iceberg", "sourceId": source["id"],
+            "destinationId": lake["id"],
+            "config": {"schema": "orders/*.csv", "tablePrefix": "cloud_",
+                       "tables": [{"name": "orders", "mode": "append", "cursor": None}]},
+        })
+        assert connection.status_code == 201, connection.text
+        connection_id = connection.json()["id"]
+
+        first = run_once(client, connection_id)
+        assert first["status"] == "succeeded" and first["tables"] == {"cloud_orders": 2}, first
+        assert trino(stack, "SELECT count(*) FROM lakehouse.raw.cloud_orders") == "2"
+
+        time.sleep(2)
+        _put_s3_object(stack, prefix + "orders-2.csv", "id,total\n3,9\n")
+        second = run_once(client, connection_id)
+        assert second["status"] == "succeeded" and second["tables"] == {"cloud_orders": 1}, second
+        assert trino(stack, "SELECT count(*) FROM lakehouse.raw.cloud_orders") == "3"
+
+        repeat = run_once(client, connection_id)
+        assert repeat["status"] == "succeeded" and repeat["tables"] == {"cloud_orders": 0}, repeat
+        assert trino(stack, "SELECT count(*) FROM lakehouse.raw.cloud_orders") == "3"
+
+        reload = run_once(client, connection_id, full_reload=True)
+        assert reload["status"] == "succeeded" and reload["tables"] == {"cloud_orders": 3}, reload
+        assert trino(stack, "SELECT count(*) FROM lakehouse.raw.cloud_orders") == "3"

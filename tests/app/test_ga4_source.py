@@ -6,6 +6,7 @@ import datetime as dt
 import os
 import tempfile
 from dataclasses import replace
+from pathlib import Path
 
 import pytest
 
@@ -187,7 +188,7 @@ def test_runs_page_through_reports_and_read_the_last_days_again(monkeypatch):
                     **{**hints, "write_disposition": "append"})
                 pipeline = dlt.pipeline(pipeline_name="ga4_test", pipelines_dir=f"{tmp}/p",
                                         dataset_name="d", destination=dlt.destinations.filesystem(
-                                            bucket_url=f"file://{tmp}/out"))
+                                            bucket_url=Path(tmp, "out").as_uri()))
                 pipeline.run(source, loader_file_format="jsonl", schema=dlt.Schema("ga4_test"))
                 counts.append(pipeline.last_trace.last_normalize_info.row_counts.get(
                     "daily_overview", 0))
