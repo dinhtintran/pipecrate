@@ -887,6 +887,22 @@ open list is drawn by the operating system and cannot follow the app's style.
 - **Formatting:** `ruff format` is not enforced yet; adopting it is one large reformatting
   commit, to do on its own.
 
+## D-041: Cloud object storage files as sources (Accepted, 2026-12-07)
+
+- Add S3, Google Cloud Storage and Azure Data Lake Storage as sources, reusing the existing
+  destination credential shapes and fsspec adapters.
+- Use dlt's filesystem resource to list objects and its CSV, Parquet and JSONL readers. Excel
+  uses a small transformer over the same `FileItem` stream and reads the active worksheet.
+- The connection schema stores one relative folder/glob pattern. That pattern maps to one
+  table; matching files must have compatible columns and a single supported file format.
+- Replace scans every matching file. Append uses dlt's file-level `modification_date`
+  incremental cursor, so later runs include new or modified objects. Modified objects are
+  appended again; use Replace or a full reload when the table must represent current file
+  contents without those repeated rows.
+- D-019's provider-account verification remains the release check for real GCS and Azure
+  accounts. The local S3-compatible integration test covers discovery, Iceberg loading and a
+  repeated run without requiring customer cloud credentials.
+
 ## Open risks and questions
 
 | Topic | Status / next action |

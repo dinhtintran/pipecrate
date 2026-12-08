@@ -296,7 +296,10 @@ export function ConnectionDetail({ id, canManageConnectors }: {
               <li key={t.name}>
                 <code>{t.name}</code> → <code>{config.tablePrefix}{t.name}</code>
                 <span className="muted small block">
-                  {MODE_LABEL[t.mode]}{t.cursor ? ` by ${t.cursor}` : ""}
+                  {connection.source.type === "s3" || connection.source.type === "gcs"
+                    || connection.source.type === "adls"
+                    ? t.mode === "append" ? "Append new or changed files" : MODE_LABEL[t.mode]
+                    : MODE_LABEL[t.mode]}{t.cursor ? ` by ${t.cursor}` : ""}
                 </span>
               </li>
             ))}

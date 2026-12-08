@@ -252,12 +252,15 @@ function selectTables(discovery: Discovery | null, tables: DiscoveredTable[],
   const unsupportedMode = !canMerge
     && [...chosen, ...chosenReports].some(([, pick]) => pick.mode === "merge");
   const keyed = !!discovery?.tables.some((table) => table.keyed);
-  const missingCursor = chosen.filter(([, pick]) => pick.mode !== "full"
-    && (keyed ? pick.mode === "merge" && !pick.key : !pick.cursor)).map(([table]) => table);
+  const incrementalFiles = !!discovery?.tables.some((table) => table.incrementalFiles);
+  const missingCursor = chosen.filter(([name, pick]) => pick.mode !== "full"
+    && (keyed ? pick.mode === "merge" && !pick.key
+      : !discovery?.tables.find((table) => table.name === name)?.incrementalFiles && !pick.cursor))
+    .map(([table]) => table);
   const badCell = chosen.filter(([, pick]) => keyed && !CELL.test(pick.startCell)).map(([table]) => table);
   const allVisibleSelected = tables.length > 0 && tables.every((table) => picks[table.name]?.selected);
-  return { isReport, chosenReports, chosen, selectedCount, unsupportedMode, keyed, missingCursor,
-           badCell, allVisibleSelected, canMerge };
+  return { isReport, chosenReports, chosen, selectedCount, unsupportedMode, keyed,
+           incrementalFiles, missingCursor, badCell, allVisibleSelected, canMerge };
 }
 
 function loadSchema(schemaText: string, setSchema: (value: string | undefined) => void,
@@ -290,7 +293,8 @@ function buildConnectionInput(values: {
   const { discovery, selection } = values;
   const tables = selection.isReport
     ? selection.chosenReports.map(([name, pick]) => makeReportSync(name, pick))
-    : selection.chosen.map(([name, pick]) => makeTableSync(name, pick, selection.keyed));
+    : selection.chosen.map(([name, pick]) => makeTableSync(name, pick, selection.keyed,
+      !!discovery?.tables.find((table) => table.name === name)?.incrementalFiles));
   return {
     name: values.name,
     sourceId: values.sourceId!,
@@ -306,8 +310,10 @@ function makeReportSync(name: string, pick: ReportPick): TableSync {
            ...(Object.keys(options).length ? { options } : {}) };
 }
 
-function makeTableSync(name: string, pick: TablePick, keyed: boolean): TableSync {
-  if (!keyed) return { name, mode: pick.mode, cursor: pick.mode === "full" ? null : pick.cursor };
+function makeTableSync(name: string, pick: TablePick, keyed: boolean,
+                       incrementalFiles: boolean): TableSync {
+  if (!keyed) return { name, mode: pick.mode,
+    cursor: pick.mode === "full" || incrementalFiles ? null : pick.cursor };
   return {
     name, mode: pick.mode, cursor: null,
     key: pick.mode === "merge" && pick.key ? [pick.key] : [],

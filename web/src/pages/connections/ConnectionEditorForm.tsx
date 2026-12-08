@@ -24,6 +24,7 @@ export interface ConnectionEditorSelection {
   readonly selectedCount: number;
   readonly unsupportedMode: boolean;
   readonly keyed: boolean;
+  readonly incrementalFiles: boolean;
   readonly missingCursor: string[];
   readonly badCell: string[];
   readonly allVisibleSelected: boolean;
@@ -272,7 +273,8 @@ function RegularTableContents(props: ConnectionEditorFormProps) {
                    onChange={(event) => tables.forEach((table) =>
                      props.onUpdate(table.name, { selected: event.target.checked }))} />
           </th>
-          <th>Table</th><th>How to sync</th><th>Cursor column</th>
+          <th>Table</th><th>How to sync</th>
+          <th>{selection.incrementalFiles ? "Incremental by" : "Cursor column"}</th>
         </tr>
       </thead>
       <tbody>
@@ -312,13 +314,16 @@ function RegularTableRow(props: ConnectionEditorFormProps & {
                 options={MODES.filter((mode) => !table.supportedModes
                   || table.supportedModes.includes(mode.id)).map((mode) => ({
                   value: mode.id,
-                  label: `${mode.label}${mode.id === "merge" && !table.primaryKey.length
-                    ? " (needs a key)" : ""}`,
+                  label: table.incrementalFiles && mode.id === "append"
+                    ? "Append new or changed files"
+                    : `${mode.label}${mode.id === "merge" && !table.primaryKey.length
+                      ? " (needs a key)" : ""}`,
                   disabled: mode.id === "merge" && (!selection.canMerge || !table.primaryKey.length),
                 }))} />
       </td>
       <td>
-        {pick.mode === "full" ? <span className="muted small">Not needed</span> : (
+        {pick.mode === "full" ? <span className="muted small">Not needed</span>
+          : table.incrementalFiles ? <span className="muted small">File modified time</span> : (
           <Select value={pick.cursor ?? ""} disabled={!pick.selected}
                   ariaLabel={`Cursor for ${table.name}`} placeholder="Choose a column"
                   onChange={(value) => onUpdate(table.name, { cursor: value || null })}
@@ -340,22 +345,40 @@ function ConnectionSidebar(props: ConnectionEditorFormProps) {
         </section>
       )}
       <SyncGuide keyed={props.selection.keyed} isReport={!!props.discovery?.reportFields}
+                 incrementalFiles={props.selection.incrementalFiles}
                  canMerge={props.selection.canMerge} />
     </aside>
   );
 }
 
-function SyncGuide({ keyed, isReport, canMerge }: {
-  readonly keyed: boolean; readonly isReport: boolean; readonly canMerge: boolean;
+function SyncGuide({ keyed, isReport, incrementalFiles, canMerge }: {
+  readonly keyed: boolean; readonly isReport: boolean; readonly incrementalFiles: boolean;
+  readonly canMerge: boolean;
 }) {
   let guide = <DefaultSyncGuide canMerge={canMerge} />;
   if (keyed) guide = <SheetSyncGuide canMerge={canMerge} />;
+  if (incrementalFiles) guide = <FileSyncGuide />;
   if (isReport) guide = <ReportSyncGuide canMerge={canMerge} />;
   return (
     <section className="card settings-guide">
       <h3>Sync modes</h3>
       {guide}
     </section>
+  );
+}
+
+function FileSyncGuide() {
+  return (
+    <dl>
+      <div><dt className="small">Replace</dt>
+        <dd className="muted small">Read every matching file and replace the table on each run.</dd></div>
+      <div><dt className="small">Append new or changed files</dt>
+        <dd className="muted small">Use each file's last-modified time to pick up files added
+          or updated since the previous run. Updated files are appended again.</dd></div>
+      <div><dt className="small">One pattern, one table</dt>
+        <dd className="muted small">All matching files are combined. Use compatible columns
+          across those files.</dd></div>
+    </dl>
   );
 }
 

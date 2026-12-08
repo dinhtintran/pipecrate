@@ -12,6 +12,7 @@ from pipecrate.connectors import Check, ConfigError, TestResult
 from pipecrate.connectors import Field as FormField
 from pipecrate.settings import Settings
 from pipecrate.sources import SourceReadError, google
+from pipecrate.storage_credentials import gcs_credentials
 
 SCOPE = "https://www.googleapis.com/auth/devstorage.read_write"
 API = "https://storage.googleapis.com/storage/v1/b"
@@ -86,11 +87,7 @@ class GcsDestination:
     def dlt_target(self, config: dict, secret: dict | None, settings: Settings):
         from dlt.destinations import filesystem
 
-        key = secret or {}
         url = f"gs://{config['bucket']}"
         if config.get("prefix"):
             url += "/" + config["prefix"]
-        credentials = {"project_id": google.project_of(key.get("client_email", "")),
-                       "client_email": key.get("client_email"),
-                       "private_key": key.get("private_key")}
-        return filesystem(bucket_url=url, credentials=credentials), config["schema"]
+        return filesystem(bucket_url=url, credentials=gcs_credentials(secret)), config["schema"]

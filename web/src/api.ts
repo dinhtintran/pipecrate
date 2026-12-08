@@ -111,6 +111,8 @@ export interface DiscoveredTable {
   suggestedCursor: string | null;
   suggestedMode: SyncMode;
   supportedModes?: SyncMode[];
+  /** The source has its own file-level cursor based on modification time. */
+  incrementalFiles?: boolean;
   /** Spreadsheet-like sources: the tab's own name, the suggested start cell, and that
    * Update by key, start cell and typing apply. `problem` explains an unreadable tab. */
   title?: string;
