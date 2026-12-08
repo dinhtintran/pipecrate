@@ -1,4 +1,4 @@
-import { ArrowClockwise, Pause, PencilSimple, Play, Plus } from "@phosphor-icons/react";
+import { ArrowClockwise, CopySimple, Pause, PencilSimple, Play, Plus } from "@phosphor-icons/react";
 import { useCallback, useEffect, useState } from "react";
 import { api, type ConnectionInfo, message, type RunInfo } from "../../api";
 import {
@@ -220,6 +220,8 @@ export function ConnectionDetail({ id, canManageConnectors }: {
           </div>
           <div className="row wrap">
             <button onClick={() => go(`/connections/${id}/edit`)} disabled={active}><PencilSimple size={15} aria-hidden />Edit</button>
+            <button onClick={() => go(`/connections/${id}/duplicate`)}>
+              <CopySimple size={15} aria-hidden />Duplicate</button>
             {active ? (
               <button className="danger" disabled={busy} onClick={() => setConfirm("cancel")}>
                 Cancel run…</button>
