@@ -15,6 +15,7 @@ never shown again; when editing, leave a secret field blank to keep the saved va
 | MongoDB | A connection string with the `read` role | Replace, Append, Upsert |
 | REST API | A token, API key or user name and password | Replace, Append, Upsert |
 | Google Sheets, Google Analytics 4 | A Google service account key | Replace, Update by key / by day |
+| Amazon S3, Google Cloud Storage, Azure Data Lake Storage | Read access to the bucket or container | Replace, Append new or changed files |
 | CSV Upload, Excel Upload | The uploaded file | Replace, Update by key |
 
 **Coming soon:** Google Drive, Shopify, HubSpot, Facebook Ads, Haravan and KiotViet.

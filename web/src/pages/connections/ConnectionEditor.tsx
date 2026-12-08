@@ -145,8 +145,11 @@ export function ConnectionEditor({ id, canManageConnectors }: {
   const selectedCount = isReport ? chosenReports.length : chosen.length;
   const unsupportedMode = !canMerge && [...chosen, ...chosenReports].some(([, p]) => p.mode === "merge");
   const keyed = !!discovery?.tables.some((t) => t.keyed);
-  const missingCursor = chosen.filter(([, p]) => p.mode !== "full"
-    && (keyed ? p.mode === "merge" && !p.key : !p.cursor)).map(([n]) => n);
+  const incrementalFiles = !!discovery?.tables.some((t) => t.incrementalFiles);
+  const missingCursor = chosen.filter(([name, p]) => p.mode !== "full"
+    && (keyed ? p.mode === "merge" && !p.key
+      : !discovery?.tables.find((t) => t.name === name)?.incrementalFiles && !p.cursor))
+    .map(([n]) => n);
   const badCell = chosen.filter(([, p]) => keyed && !CELL.test(p.startCell)).map(([n]) => n);
   const allVisibleSelected = tables.length > 0 && tables.every((t) => picks[t.name]?.selected);
 
@@ -194,7 +197,9 @@ export function ConnectionEditor({ id, canManageConnectors }: {
           key: p.mode === "merge" && p.key ? [p.key] : [],
           options: { startCell: p.startCell, types: p.values === "text" ? "text" : "auto",
                      dates: p.values === "auto_mdy" ? "mdy" : "dmy" },
-        } : { name: table, mode: p.mode, cursor: p.mode === "full" ? null : p.cursor }),
+        } : { name: table, mode: p.mode,
+          cursor: p.mode === "full"
+            || discovery.tables.find((t) => t.name === table)?.incrementalFiles ? null : p.cursor }),
       },
     };
     try {
@@ -349,7 +354,8 @@ export function ConnectionEditor({ id, canManageConnectors }: {
                              onChange={(e) => tables.forEach((t) =>
                                update(t.name, { selected: e.target.checked }))} />
                     </th>
-                    <th>Table</th><th>How to sync</th><th>Cursor column</th>
+                    <th>Table</th><th>How to sync</th>
+                    <th>{incrementalFiles ? "Incremental by" : "Cursor column"}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -377,11 +383,14 @@ export function ConnectionEditor({ id, canManageConnectors }: {
                                   options={MODES.filter((m) => !t.supportedModes || t.supportedModes.includes(m.id))
                                     .map((m) => ({
                                       value: m.id,
-                                      label: `${m.label}${m.id === "merge" && !t.primaryKey.length ? " (needs a key)" : ""}`,
+                                      label: t.incrementalFiles && m.id === "append"
+                                        ? "Append new or changed files"
+                                        : `${m.label}${m.id === "merge" && !t.primaryKey.length ? " (needs a key)" : ""}`,
                                       disabled: m.id === "merge" && (!canMerge || !t.primaryKey.length) }))} />
                         </td>
                         <td>
-                          {p.mode === "full" ? <span className="muted small">Not needed</span> : (
+                          {p.mode === "full" ? <span className="muted small">Not needed</span>
+                            : t.incrementalFiles ? <span className="muted small">File modified time</span> : (
                             <Select value={p.cursor ?? ""} disabled={!p.selected}
                                     ariaLabel={`Cursor for ${t.name}`} placeholder="Choose a column"
                                     onChange={(v) => update(t.name, { cursor: v || null })}
@@ -419,6 +428,18 @@ export function ConnectionEditor({ id, canManageConnectors }: {
                 <div><dt className="small">Custom report</dt>
                   <dd className="muted small">Choose dimensions and metrics of the property. Rows are
                     per day; the dimensions are the key.</dd></div>
+              </dl>
+            ) : incrementalFiles ? (
+              <dl>
+                <div><dt className="small">Replace</dt>
+                  <dd className="muted small">Read every matching file and replace the table on
+                    each run.</dd></div>
+                <div><dt className="small">Append new or changed files</dt>
+                  <dd className="muted small">Use each file's last-modified time to pick up files
+                    added or updated since the previous run. Updated files are appended again.</dd></div>
+                <div><dt className="small">One pattern, one table</dt>
+                  <dd className="muted small">All matching files are combined. Use compatible
+                    columns across those files.</dd></div>
               </dl>
             ) : keyed ? (
               <dl>

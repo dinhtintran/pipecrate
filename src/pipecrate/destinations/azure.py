@@ -29,6 +29,7 @@ from pydantic import (
 from pipecrate.connectors import Check, ConfigError, TestResult, clean
 from pipecrate.connectors import Field as FormField
 from pipecrate.settings import Settings
+from pipecrate.storage_credentials import adls_credentials
 
 TIMEOUT = 10
 PREFIX = r"^[A-Za-z0-9_-][A-Za-z0-9_.-]*(/[A-Za-z0-9_-][A-Za-z0-9_.-]*)*$"
@@ -240,15 +241,7 @@ class AdlsDestination:
     def dlt_target(self, config: dict, secret: dict | None, settings: Settings):
         from dlt.destinations import filesystem
 
-        secret = secret or {}
-        if config["auth"] == AUTH[0]:
-            credentials = {"azure_storage_account_name": config["account"],
-                           "azure_storage_account_key": secret.get("accountKey")}
-        else:
-            credentials = {"azure_storage_account_name": config["account"],
-                           "azure_tenant_id": config["tenantId"],
-                           "azure_client_id": config["clientId"],
-                           "azure_client_secret": secret.get("clientSecret")}
+        credentials = adls_credentials(config, secret)
         url = f"az://{config['container']}"
         if config.get("prefix"):
             url += "/" + config["prefix"]
